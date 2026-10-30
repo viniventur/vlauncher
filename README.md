@@ -126,11 +126,15 @@ moram na mesma pasta.
 ### Quanto cada app pesa
 
 O monitor mostra a CPU e a memória de cada app, somando a árvore de processos inteira, de 2 em 2
-segundos e com os últimos 3 minutos num minigráfico. Mostra também as portas em que ele escuta e os
-processos, um a um, ao lado do que a máquina inteira está usando. Mede como o Gerenciador de Tarefas e
-abre pelo "N rodando" do topo.
+segundos e com os últimos 3 minutos num gráfico. No alto, a soma dos apps ao lado do que a máquina
+inteira está usando; embaixo, cada app com as portas em que escuta e os processos, um a um. Os gráficos
+dos apps dividem a mesma escala, para dar para ver de relance qual pesa mais, e o mouse mostra o valor
+de cada instante. Mede como o Gerenciador de Tarefas e abre pelo "N rodando" do topo.
 
-![O monitor: a CPU e a memória de dois apps rodando, com os processos de um deles](docs/monitor.webp)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/monitor.webp">
+  <img src="docs/monitor-claro.webp" alt="O monitor com três apps rodando há mais de 3 minutos: a CPU e a memória somadas, os gráficos de cada app e os processos da loja-online">
+</picture>
 
 ### Do terminal e do Claude Code
 
