@@ -167,6 +167,8 @@ function iniciar(pedido: Parameters<Api['iniciarExecucao']>[0]): Execucao {
 }
 
 // O monitor de mentira: de 2 em 2 s, uma CPU e uma memória que passeiam para cada execução rodando.
+// A memória sobe aos poucos e o coletor de lixo a devolve perto do peso do app (em MB), como no Node.
+const PESO: Record<string, number> = { a1: 420, a2: 180, a3: 360, a5: 230 }
 const passeio = new Map<string, { cpu: number; memoria: number }>()
 let havia = false
 window.setInterval(() => {
@@ -181,11 +183,14 @@ window.setInterval(() => {
     memoriaUsada: 9.8 * 1024 * mb,
     memoriaTotal: 16 * 1024 * mb,
     execucoes: rodando.map(({ e }) => {
-      const antes = passeio.get(e.id) ?? { cpu: 4, memoria: 280 * mb }
+      const peso = (PESO[e.appId] ?? 280) * mb
+      const antes = passeio.get(e.id) ?? { cpu: 4, memoria: peso }
       // Um servidor de desenvolvimento parado: pouca CPU, com um pico de vez em quando (um rebuild).
+      const rebuild = Math.random() < 0.07
+      const cresce = antes.memoria + Math.random() * 4 * mb + (rebuild ? 30 * mb : 0)
       const agora = {
-        cpu: Math.min(30, Math.max(0.3, antes.cpu * 0.6 + Math.random() * 3 + (Math.random() < 0.07 ? 12 : 0))),
-        memoria: Math.max(120 * mb, antes.memoria + (Math.random() - 0.4) * 12 * mb),
+        cpu: Math.min(30, Math.max(0.3, antes.cpu * 0.6 + Math.random() * 3 + (rebuild ? 12 : 0))),
+        memoria: cresce > peso * 1.18 ? peso * (0.93 + Math.random() * 0.04) : cresce,
       }
       passeio.set(e.id, agora)
       const vite = agora.memoria * 0.62
