@@ -12,6 +12,9 @@ mod vidro;
 use tauri::{Manager, RunEvent, WindowEvent};
 
 pub fn run() {
+    // Antes de tudo, enquanto só há esta thread: nada que o launcher abrir herda a sessão do Claude Code
+    // que talvez o tenha aberto (pelo `vl`).
+    sistema::esquecer_a_sessao_do_claude();
     // Num teste isolado (LAUNCHER_DADOS), o WebView2 também fica noutra pasta: dois launchers não
     // podem dividir a mesma com opções diferentes (a porta do DevTools remoto, por exemplo), e o
     // instalado pode estar aberto.

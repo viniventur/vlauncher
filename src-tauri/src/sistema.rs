@@ -132,6 +132,49 @@ pub fn matar_arvore(pid: u32) {
     let _ = comando("taskkill").args(["/PID", &pid.to_string(), "/T", "/F"]).output();
 }
 
+/// O que o Claude Code põe nos processos que ele abre: as marcas da sessão (CLAUDECODE, CLAUDE_PID e as
+/// CLAUDE_CODE_*: CLAUDE_CODE_CHILD_SESSION, CLAUDE_CODE_SESSION_ID, o token do canal dela...) e a
+/// NoDefaultCurrentDirectoryInExePath, que impede o cmd de achar um `start.cmd` na pasta do app.
+fn da_sessao_do_claude(nome: &str) -> bool {
+    let nome = nome.to_ascii_uppercase();
+    matches!(nome.as_str(), "CLAUDECODE" | "CLAUDE_PID" | "NODEFAULTCURRENTDIRECTORYINEXEPATH") || nome.starts_with("CLAUDE_CODE_")
+}
+
+/// Se a variável está nas do usuário ou nas do sistema, no registro (o que o Explorer passa a todo
+/// programa aberto pelo menu Iniciar).
+fn configurada_no_windows(nome: &str) -> bool {
+    use windows_sys::Win32::System::Registry::{RegGetValueW, HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, RRF_RT_ANY};
+    let largo = |texto: &str| texto.encode_utf16().chain([0]).collect::<Vec<u16>>();
+    let valor = largo(nome);
+    [
+        (HKEY_CURRENT_USER, r"Environment"),
+        (HKEY_LOCAL_MACHINE, r"SYSTEM\CurrentControlSet\Control\Session Manager\Environment"),
+    ]
+    .into_iter()
+    .any(|(raiz, chave)| {
+        let chave = largo(chave);
+        use std::ptr::null_mut;
+        // SAFETY: a chave e o nome são UTF-16 terminados em zero e vivem até o fim da chamada; sem
+        // buffer de saída, ela só diz se o valor existe.
+        unsafe { RegGetValueW(raiz, chave.as_ptr(), valor.as_ptr(), RRF_RT_ANY, null_mut(), null_mut(), null_mut()) == 0 }
+    })
+}
+
+/// Aberto pelo `vl` que um Claude Code rodou, o launcher herda as marcas daquela sessão e as passa a
+/// tudo que abre: o Claude Code do botão se acha filho dela (e não salva a conversa, "Transcript saving
+/// is off"), os apps levam o token do canal dela, e um app que roda um script da própria pasta não o
+/// acha. Daí o launcher as esquece ao abrir. Ficam as que o usuário configurou no Windows (a
+/// CLAUDE_CODE_GIT_BASH_PATH, por exemplo).
+pub fn esquecer_a_sessao_do_claude() {
+    let marcas: Vec<String> = std::env::vars_os()
+        .filter_map(|(nome, _)| nome.into_string().ok())
+        .filter(|nome| da_sessao_do_claude(nome) && !configurada_no_windows(nome))
+        .collect();
+    for nome in marcas {
+        std::env::remove_var(nome);
+    }
+}
+
 #[cfg(test)]
 mod testes {
     use super::*;
@@ -143,5 +186,29 @@ mod testes {
         for perigoso in ["claude; Remove-Item x", "claude & calc", "claude | x", "$(calc)", "claude `calc`", ""] {
             assert!(comando_do_claude(perigoso).is_err(), "{perigoso}");
         }
+    }
+
+    #[test]
+    fn reconhece_as_marcas_da_sessao_do_claude() {
+        for marca in [
+            "CLAUDECODE",
+            "CLAUDE_PID",
+            "CLAUDE_CODE_CHILD_SESSION",
+            "CLAUDE_CODE_SESSION_ID",
+            "Claude_Code_Entrypoint",
+            "NoDefaultCurrentDirectoryInExePath",
+        ] {
+            assert!(da_sessao_do_claude(marca), "{marca}");
+        }
+        // A conta (CLAUDE_CONFIG_DIR) quem escolhe é o comando do botão; o resto não é do Claude Code.
+        for outra in ["CLAUDE_CONFIG_DIR", "ANTHROPIC_API_KEY", "PATH", "CLAUDECODE_X", "MEU_CLAUDE_CODE_"] {
+            assert!(!da_sessao_do_claude(outra), "{outra}");
+        }
+    }
+
+    #[test]
+    fn sabe_o_que_esta_configurado_no_windows() {
+        assert!(configurada_no_windows("Path"));
+        assert!(!configurada_no_windows("CLAUDE_CODE_NAO_EXISTE_EM_LUGAR_NENHUM"));
     }
 }
