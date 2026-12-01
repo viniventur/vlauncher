@@ -1,5 +1,5 @@
 // Os nós e as arestas do React Flow a partir do desenho (src/lib/arquitetura/desenho.ts). Tudo fica onde o
-// desenho põe: ninguém arrasta, seleciona nem liga nada.
+// desenho põe: ninguém arrasta, seleciona nem liga nada. O cartão recebe o foco do Tab (o Enter abre a gaveta dele).
 
 import type { Edge, Node } from '@xyflow/react'
 import type { CartaoDesenhado, Desenho, QuadroDesenhado, SetaDesenhada, ZonaDesenhada } from '../../lib/arquitetura/desenho'
@@ -54,6 +54,9 @@ export function elementosDoDesenho(desenho: Desenho): { nos: NoDoMapa[]; arestas
       zIndex: CAMADA.cartao,
       data: { cartao },
       ...PARADO,
+      focusable: true,
+      ariaRole: 'button',
+      ariaLabel: cartao.componente.nome,
     }),
   )
   const arestas = desenho.setas.map(

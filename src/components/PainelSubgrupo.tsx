@@ -12,7 +12,7 @@ import { useMonitor } from '../lib/monitor'
 import { acharSubgrupo, appsDoSubgrupo, variacaoNoSubgrupo } from '../lib/subgrupos'
 import { formatarCpu, formatarMemoria, mesmaPasta, urlCurta } from '../lib/texto'
 import type { App, Grupo, Subgrupo } from '../lib/tipos'
-import { useUi } from '../lib/ui'
+import { algoPorCima, useUi } from '../lib/ui'
 import { Capa } from './Capa'
 import { Execucoes } from './Execucoes'
 import { Mosaico } from './Mosaico'
@@ -23,7 +23,7 @@ export function PainelSubgrupo() {
   const config = useConfig((s) => s.config)
   const achado = useMemo(() => acharSubgrupo(config, subgrupoAberto), [config, subgrupoAberto])
   const abrirSubgrupo = useUi((s) => s.abrirSubgrupo)
-  const algumDialogo = useUi((s) => s.dialogo !== null || s.buscaAberta || s.arquitetura !== null)
+  const algumDialogo = useUi(algoPorCima)
 
   useEffect(() => {
     if (!achado || algumDialogo) return

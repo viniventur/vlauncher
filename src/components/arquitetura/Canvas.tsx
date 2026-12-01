@@ -1,11 +1,12 @@
 // O canvas da arquitetura, em tela cheia por cima da galeria e dos painéis: o mapa de um app, ou os mapas dos apps
 // de um subgrupo juntos, um quadro por app. Carrega sob demanda (src/components/Arquitetura.tsx), com o React Flow
-// e o CSS dele. O Esc fecha (as tarefas seguintes põem a gaveta e o fluxo antes).
+// e o CSS dele. Clicar num cartão abre a gaveta dele à direita; o mouse sobre um cartão realça as setas dele; o que
+// está rodando acende (o useVivo). O Esc fecha o que está por cima: a gaveta e, sem ela, o canvas.
 
 import '@xyflow/react/dist/base.css'
 import '../../styles/arquitetura.css'
 import { Network } from 'lucide-react'
-import { useEffect, useMemo, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { desenhar } from '../../lib/arquitetura/desenho'
 import { ARQUIVO_DO_MAPA } from '../../lib/arquitetura/formato'
 import { acharApp, useConfig } from '../../lib/config'
@@ -15,27 +16,32 @@ import { useUi, type AlvoDaArquitetura } from '../../lib/ui'
 import { Capa } from '../Capa'
 import { Mosaico } from '../Mosaico'
 import { Cabecalho } from './Cabecalho'
+import { setasDoCartao } from './cartoes'
+import { ContextoDoCanvas, type EstadoDoCanvas } from './contexto'
+import { Gaveta } from './Gaveta'
 import { Grafo } from './Grafo'
 import { CARREGANDO, appDoRepositorio, entradasDoDesenho, lugarNoMapa, situacaoDoApp, type Situacao } from './mapas'
 import { useMapas } from './useMapas'
+import { useVivo } from './useVivo'
 
 export default function Canvas({ alvo }: { alvo: AlvoDaArquitetura }) {
-  const abrirArquitetura = useUi((s) => s.abrirArquitetura)
-  const algumDialogo = useUi((s) => s.dialogo !== null || s.buscaAberta)
-
-  useEffect(() => {
-    if (algumDialogo) return
-    const tecla = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !e.defaultPrevented) abrirArquitetura(null)
-    }
-    window.addEventListener('keydown', tecla)
-    return () => window.removeEventListener('keydown', tecla)
-  }, [algumDialogo, abrirArquitetura])
-
+  const secao = useRef<HTMLElement>(null)
   // Outro alvo (o cartão de referência abre o mapa do outro app) começa do zero: as leituras e o enquadrar.
   const chave = `${alvo.tipo}:${alvo.id}:${JSON.stringify(alvo.pastas ?? {})}`
+
+  // O foco vem para o canvas ao abrir e a cada mapa novo: o que fica atrás está inerte (App.tsx), e o botão que
+  // trocou o mapa (o do cartão de referência) saiu da página.
+  useEffect(() => {
+    secao.current?.focus({ preventScroll: true })
+  }, [chave])
+
   return (
-    <section className="canvas-arquitetura vidro vidro-opaco aparece fixed inset-0 z-40 flex flex-col bg-fundo" aria-label="Arquitetura">
+    <section
+      ref={secao}
+      tabIndex={-1}
+      className="canvas-arquitetura vidro vidro-opaco aparece fixed inset-0 z-40 flex flex-col bg-fundo outline-none"
+      aria-label="Arquitetura"
+    >
       <Conteudo key={chave} alvo={alvo} />
     </section>
   )
@@ -56,6 +62,8 @@ const SEM_APPS: App[] = []
 
 function Conteudo({ alvo }: { alvo: AlvoDaArquitetura }) {
   const config = useConfig((s) => s.config)
+  const abrirArquitetura = useUi((s) => s.abrirArquitetura)
+  const algumDialogo = useUi((s) => s.dialogo !== null || s.buscaAberta)
   const aberto = useMemo(() => acharAlvo(config, alvo), [config, alvo])
   const apps = aberto?.apps ?? SEM_APPS
   const pastas = useMemo(() => apps.map((app) => ({ appId: app.id, pasta: lugarNoMapa(app, alvo).pasta })), [apps, alvo])
@@ -68,6 +76,33 @@ function Conteudo({ alvo }: { alvo: AlvoDaArquitetura }) {
       }),
     [apps, alvo, mapas, config],
   )
+  const vivo = useVivo(desenho, pastas)
+
+  // O cartão escolhido (o da gaveta) e o que está sob o mouse. O que sumiu do arquivo deixa de contar.
+  const [escolhido, escolher] = useState<string | null>(alvo.cartao ?? null)
+  const [sobre, passar] = useState<string | null>(null)
+  const existe = (chave: string | null) => (chave !== null && desenho.cartoes.some((c) => c.chave === chave) ? chave : null)
+  const cartaoEscolhido = desenho.cartoes.find((c) => c.chave === escolhido) ?? null
+  // O realce: as setas do cartão sob o mouse e, sem ele, as do escolhido, enquanto a gaveta está aberta.
+  const emFoco = existe(sobre) ?? cartaoEscolhido?.chave ?? null
+  const realcadas = useMemo(() => (emFoco === null ? null : setasDoCartao(desenho, emFoco)), [desenho, emFoco])
+  const contexto = useMemo<EstadoDoCanvas>(
+    () => ({ estados: vivo.estados, acesas: vivo.acesas, escolhido: cartaoEscolhido?.chave ?? null, realcadas, escolher, passar }),
+    [vivo, cartaoEscolhido, realcadas],
+  )
+
+  // O Esc fecha o que está por cima: a gaveta e, sem ela, o canvas. Com um diálogo ou a busca abertos, o Esc é deles.
+  const comGaveta = cartaoEscolhido !== null
+  useEffect(() => {
+    if (algumDialogo) return
+    const tecla = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.defaultPrevented) return
+      if (comGaveta) escolher(null)
+      else abrirArquitetura(null)
+    }
+    window.addEventListener('keydown', tecla)
+    return () => window.removeEventListener('keydown', tecla)
+  }, [algumDialogo, comGaveta, abrirArquitetura])
 
   if (!aberto) {
     return (
@@ -111,15 +146,24 @@ function Conteudo({ alvo }: { alvo: AlvoDaArquitetura }) {
     )
   }
 
+  const vazio = desenho.cartoes.length + desenho.quadros.length === 0
+  // A pasta do app do cartão escolhido, a mesma da leitura: num quadro, a do app dele.
+  const pastaDaGaveta = pastas.find((p) => p.appId === cartaoEscolhido?.appId)?.pasta
   return (
-    <>
+    <ContextoDoCanvas value={contexto}>
       {cabecalho}
-      <div className="relative min-h-0 flex-1">
-        <Corpo situacao={situacao} pasta={aberto.tipo === 'app' ? lugarNoMapa(aberto.app, alvo).pasta : ''} vazio={desenho.cartoes.length + desenho.quadros.length === 0}>
-          <Grafo desenho={desenho} />
-        </Corpo>
+      {/* A gaveta fica ao lado do mapa, não por cima: os botões do canto continuam à vista. */}
+      <div className="flex min-h-0 flex-1">
+        <div className="relative min-w-0 flex-1">
+          <Corpo situacao={situacao} pasta={aberto.tipo === 'app' ? lugarNoMapa(aberto.app, alvo).pasta : ''} vazio={vazio}>
+            <Grafo desenho={desenho} />
+          </Corpo>
+        </div>
+        {cartaoEscolhido && pastaDaGaveta !== undefined && (
+          <Gaveta cartao={cartaoEscolhido} desenho={desenho} pasta={pastaDaGaveta} />
+        )}
       </div>
-    </>
+    </ContextoDoCanvas>
   )
 }
 

@@ -33,6 +33,7 @@ export function App() {
   const temGrupos = useConfig((s) => s.config.grupos.length > 0)
   const dialogo = useUi((s) => s.dialogo)
   const buscaAberta = useUi((s) => s.buscaAberta)
+  const canvasAberto = useUi((s) => s.arquitetura !== null)
 
   useEffect(() => {
     // O `vl` só é atendido depois que os apps e as execuções chegam: um pedido que esperava (o vl
@@ -91,18 +92,21 @@ export function App() {
   return (
     <>
       {vidro && <FundoLiquido />}
-      <Topo />
-      <main className="mx-auto max-w-[90rem] px-12 pt-10 pb-24">
-        {erro && (
-          <p className="mb-8 rounded-lg border border-erro px-4 py-3 text-apoio text-erro" data-selecionavel>
-            Não consegui ler o launcher.json: {erro}. Nada será gravado por cima até ele ser corrigido.
-          </p>
-        )}
-        {temGrupos ? <Galeria /> : <Vazio />}
-      </main>
-      <Painel />
-      <PainelSubgrupo />
-      <Monitor />
+      {/* Com o canvas da arquitetura aberto, o que fica atrás dele não recebe o foco nem o clique. */}
+      <div inert={canvasAberto}>
+        <Topo />
+        <main className="mx-auto max-w-[90rem] px-12 pt-10 pb-24">
+          {erro && (
+            <p className="mb-8 rounded-lg border border-erro px-4 py-3 text-apoio text-erro" data-selecionavel>
+              Não consegui ler o launcher.json: {erro}. Nada será gravado por cima até ele ser corrigido.
+            </p>
+          )}
+          {temGrupos ? <Galeria /> : <Vazio />}
+        </main>
+        <Painel />
+        <PainelSubgrupo />
+        <Monitor />
+      </div>
       <Arquitetura />
 
       {dialogo?.tipo === 'grupo' && <DialogoGrupo id={dialogo.id} pasta={dialogo.pasta} depoisImportar={dialogo.depoisImportar} />}

@@ -259,7 +259,8 @@ const CONTEINERES: Conteiner[] = [
 
 /**
  * O que o endereço pede, para conferir e capturar sem clicar: `?tema=claro` (ou `escuro`) e `?vidro` mudam a
- * aparência; `?arquitetura=app:a1` (ou `subgrupo:s1`) abre o canvas da arquitetura ao carregar.
+ * aparência; `?arquitetura=app:a1` (ou `subgrupo:s1`) abre o canvas da arquitetura ao carregar, e `&cartao=a2:api`
+ * já com a gaveta daquele cartão aberta.
  */
 function pedidosDoEndereco(config: Config): Config {
   const parametros = new URLSearchParams(window.location.search)
@@ -267,7 +268,10 @@ function pedidosDoEndereco(config: Config): Config {
   if (tema === 'claro' || tema === 'escuro') config.tema = tema
   if (parametros.has('vidro')) config.vidro = true
   const arquitetura = /^(app|subgrupo):(.+)$/.exec(parametros.get('arquitetura') ?? '')
-  if (arquitetura) useUi.getState().abrirArquitetura({ tipo: arquitetura[1] as 'app' | 'subgrupo', id: arquitetura[2]! })
+  const cartao = parametros.get('cartao')
+  if (arquitetura) {
+    useUi.getState().abrirArquitetura({ tipo: arquitetura[1] as 'app' | 'subgrupo', id: arquitetura[2]!, ...(cartao && { cartao }) })
+  }
   return config
 }
 

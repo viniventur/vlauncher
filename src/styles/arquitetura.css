@@ -4,6 +4,15 @@
    da legenda, os pontinhos um tom acima; o ciano fica para o que roda (o ao vivo) e para o fluxo.
    ========================================================================== */
 
+/* O âmbar do "subindo" (o contêiner com o healthcheck ainda em "starting"), que os tokens da marca não têm: no
+   contraste do destaque com a superfície elevada. */
+.canvas-arquitetura {
+  --subindo: oklch(0.74 0.13 72); /* #dd9c42, 6,4:1 (o destaque: 6,2:1) */
+}
+[data-tema='claro'] .canvas-arquitetura {
+  --subindo: oklch(0.55 0.125 60); /* #a55d0c, 4,8:1 (o destaque: 4,9:1) */
+}
+
 /* No liquid glass, o canvas é opaco com o acabamento do vidro, como o painel, mas no tom do fundo: na superfície
    elevada, os cartões (que são dela) sumiriam. */
 [data-vidro] .canvas-arquitetura.vidro-opaco {
@@ -35,6 +44,25 @@
   border-color: color-mix(in oklch, var(--texto) 34%, var(--linha));
   background-color: color-mix(in oklch, var(--elevada) 70%, transparent);
   box-shadow: none;
+}
+/* O mouse em cima firma a borda; o cartão escolhido (o da gaveta) ganha o contorno do destaque, de 2 px. */
+.cartao-arquitetura {
+  transition: border-color 150ms var(--ease-quart);
+}
+.cartao-arquitetura:hover {
+  border-color: color-mix(in oklch, var(--texto) 45%, var(--linha));
+}
+.cartao-arquitetura.escolhido {
+  border-color: var(--destaque);
+  box-shadow:
+    0 0 0 1px var(--destaque),
+    0 1px 2px color-mix(in oklch, var(--color-tinta-1) 10%, transparent);
+}
+
+/* O foco do teclado no cartão: o contorno acompanha os cantos dele. */
+.mapa-arquitetura .react-flow__node-cartao:focus-visible {
+  outline-offset: 3px;
+  border-radius: 0.875rem;
 }
 
 /* A zona: o tracejado em volta dos cartões, mais forte que a borda do cartão (um contorno de 1,5 px, que
@@ -92,6 +120,39 @@
 .rotulo-da-seta {
   z-index: 1;
   line-height: 1.35rem;
+}
+
+/* O realce do cartão sob o mouse (ou do escolhido): as setas dele mais fortes, as outras (e os rótulos delas)
+   esmaecidas. */
+.seta-arquitetura,
+.rotulo-da-seta {
+  transition: opacity 150ms var(--ease-quart);
+}
+.seta-traco,
+.seta-pontinhos {
+  transition:
+    stroke 150ms var(--ease-quart),
+    stroke-width 150ms var(--ease-quart);
+}
+.seta-arquitetura.esmaecida,
+.rotulo-da-seta.esmaecida {
+  opacity: 0.25;
+}
+.seta-arquitetura.realcada .seta-traco {
+  stroke: var(--texto-2);
+  stroke-width: 2.25;
+}
+.seta-arquitetura.realcada .seta-pontinhos {
+  stroke: var(--texto);
+}
+.rotulo-da-seta.realcada {
+  color: var(--texto);
+}
+
+/* A seta acesa (o ao vivo): o traço e os pontinhos no destaque, como o que está rodando. */
+.seta-arquitetura.acesa .seta-traco,
+.seta-arquitetura.acesa .seta-pontinhos {
+  stroke: var(--destaque);
 }
 
 /* O pontilhado do React Flow, no lugar do canvas sem desenho (o carregando e os avisos). */

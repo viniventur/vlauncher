@@ -12,6 +12,8 @@ export type AlvoDaArquitetura = {
    * no lugar de `pastaDoApp`/`localDoApp`.
    */
   pastas?: Record<string, { pasta: string; local: string }>
+  /** A chave do cartão escolhido ao abrir, com a gaveta aberta nele (o `?cartao=` do modo de exemplo). */
+  cartao?: string
 }
 
 export type Dialogo =
@@ -33,7 +35,10 @@ interface EstadoUi {
   abaDoApp: Record<string, string>
   /** Arrastando um app: a prancha (app ou subgrupo) com que ele junta se for solto agora. */
   juntarCom: string | null
-  /** O canvas da arquitetura, por cima da galeria e dos painéis (abrir não os fecha: fechar volta a eles). */
+  /**
+   * O canvas da arquitetura, por cima da galeria e dos painéis (abrir não os fecha: fechar volta a eles). Abrir um
+   * painel ou o monitor com ele aberto (pela busca, pelo vl) fecha o canvas.
+   */
   arquitetura: AlvoDaArquitetura | null
   abrirApp(id: string | null): void
   abrirSubgrupo(id: string | null): void
@@ -54,13 +59,22 @@ export const useUi = create<EstadoUi>()((set) => ({
   abaDoApp: {},
   juntarCom: null,
   arquitetura: null,
-  abrirApp: (appAberto) => set(appAberto ? { appAberto, subgrupoAberto: null, monitorAberto: false } : { appAberto }),
+  abrirApp: (appAberto) =>
+    set(appAberto ? { appAberto, subgrupoAberto: null, monitorAberto: false, arquitetura: null } : { appAberto }),
   abrirSubgrupo: (subgrupoAberto) =>
-    set(subgrupoAberto ? { subgrupoAberto, appAberto: null, monitorAberto: false } : { subgrupoAberto }),
-  abrirMonitor: (monitorAberto) => set(monitorAberto ? { monitorAberto, appAberto: null, subgrupoAberto: null } : { monitorAberto }),
+    set(subgrupoAberto ? { subgrupoAberto, appAberto: null, monitorAberto: false, arquitetura: null } : { subgrupoAberto }),
+  abrirMonitor: (monitorAberto) =>
+    set(monitorAberto ? { monitorAberto, appAberto: null, subgrupoAberto: null, arquitetura: null } : { monitorAberto }),
   abrirDialogo: (dialogo) => set({ dialogo }),
   abrirBusca: (buscaAberta) => set({ buscaAberta }),
   escolherAba: (appId, execucaoId) => set((s) => ({ abaDoApp: { ...s.abaDoApp, [appId]: execucaoId } })),
   marcarJuntar: (juntarCom) => set({ juntarCom }),
   abrirArquitetura: (arquitetura) => set({ arquitetura }),
 }))
+
+/**
+ * Algo por cima dos painéis e do monitor: um diálogo, a busca ou o canvas da arquitetura. Enquanto isso, o Esc é
+ * de quem está por cima.
+ */
+export const algoPorCima = (s: Pick<EstadoUi, 'dialogo' | 'buscaAberta' | 'arquitetura'>) =>
+  s.dialogo !== null || s.buscaAberta || s.arquitetura !== null

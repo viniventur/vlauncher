@@ -10,7 +10,7 @@ import { estaAtiva, pastaDoApp, useExecucoes, useExecucoesDoApp, variacaoPadrao 
 import { mesmaPasta, urlCurta } from '../lib/texto'
 import { contasDoClaude, corDaConta } from '../lib/claude'
 import type { App, Execucao, Grupo } from '../lib/tipos'
-import { useUi } from '../lib/ui'
+import { algoPorCima, useUi } from '../lib/ui'
 import { Capa } from './Capa'
 import { Execucoes } from './Execucoes'
 import { Menu } from './Flutuante'
@@ -21,7 +21,7 @@ export function Painel() {
   const config = useConfig((s) => s.config)
   const achado = useMemo(() => acharApp(config, appAberto), [config, appAberto])
   const abrirApp = useUi((s) => s.abrirApp)
-  const algumDialogo = useUi((s) => s.dialogo !== null || s.buscaAberta || s.arquitetura !== null)
+  const algumDialogo = useUi(algoPorCima)
 
   useEffect(() => {
     if (!achado || algumDialogo) return

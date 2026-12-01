@@ -15,11 +15,14 @@ describe('os nós e as arestas do canvas', () => {
     const redis = nos.find((n) => n.id === 'a2:redis')!
     const cartao = desenho.cartoes.find((c) => c.chave === 'a2:redis')!
     expect(redis).toMatchObject({ type: 'cartao', position: { x: cartao.x, y: cartao.y }, width: CARTAO.largura, height: CARTAO.altura })
-    expect(redis).toMatchObject({ draggable: false, selectable: false, connectable: false, focusable: false })
+    expect(redis).toMatchObject({ draggable: false, selectable: false, connectable: false })
+    // O cartão recebe o foco do Tab, como um botão com o nome dele; a zona, não.
+    expect(redis).toMatchObject({ focusable: true, ariaRole: 'button', ariaLabel: 'Redis' })
     expect(redis.data).toEqual({ cartao })
     const servidor = nos.find((n) => n.id === 'zona:a2:servidor')!
     const zona = desenho.zonas.find((z) => z.chave === 'zona:a2:servidor')!
     expect(servidor).toMatchObject({ type: 'zona', position: { x: zona.x, y: zona.y }, width: zona.largura, height: zona.altura })
+    expect(servidor.focusable).toBe(false)
   })
 
   it('o quadro embaixo, a zona no meio e o cartão em cima, nessa ordem', () => {

@@ -12,7 +12,7 @@ import { estaAtiva, useExecucoes } from '../lib/execucoes'
 import { useMonitor, type Ponto } from '../lib/monitor'
 import { duracao, formatarCpu, formatarMemoria, urlCurta } from '../lib/texto'
 import type { Execucao, Uso } from '../lib/tipos'
-import { useUi } from '../lib/ui'
+import { algoPorCima, useUi } from '../lib/ui'
 import { Minigrafico } from './Minigrafico'
 
 const VAZIO: Ponto[] = []
@@ -24,7 +24,7 @@ const tetoDe = (series: number[][], minimo: number) => Math.max(minimo, ...serie
 export function Monitor() {
   const aberto = useUi((s) => s.monitorAberto)
   const abrirMonitor = useUi((s) => s.abrirMonitor)
-  const algumDialogo = useUi((s) => s.dialogo !== null || s.buscaAberta || s.arquitetura !== null)
+  const algumDialogo = useUi(algoPorCima)
 
   useEffect(() => {
     if (!aberto || algumDialogo) return
