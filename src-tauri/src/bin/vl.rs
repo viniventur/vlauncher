@@ -11,7 +11,7 @@ use std::fs::{self, File, OpenOptions};
 use std::io::{BufRead, BufReader, Write};
 use std::os::windows::io::AsRawHandle;
 use std::os::windows::process::CommandExt;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode, Stdio};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -27,7 +27,9 @@ vl: o vlauncher na linha de comando
   vl reiniciar [app]        para e roda de novo
   vl saida [app]            as últimas linhas da saída
   vl abrir [app]            traz o launcher, com o painel do app aberto
-  vl instalar-skill         ensina o Claude Code a usar o vl (a skill vlauncher)
+  vl arquitetura [app]      traz o launcher, com o mapa da arquitetura do app aberto
+  vl instalar-skill         ensina o Claude Code a usar o vl e a manter o mapa
+                            (as skills vlauncher e vlauncher-arquitetura)
 
 Sem o nome do app, vale o da pasta atual (e a worktree em que ela está). O nome pode
 ser só um pedaço, sem acento: vl rodar loja. O nome de um subgrupo vale para todos os
@@ -39,14 +41,19 @@ Opções:
       --sem-esperar         rodar e reiniciar voltam logo, sem esperar o endereço
   -n, --linhas <n>          saida: quantas linhas (padrão: 60)
       --todas               parar: tudo o que está rodando
+      --validar             arquitetura: confere o docs/arquitetura.json, sem abrir nada
       --json                a resposta em JSON
       --em <pasta>          instalar-skill: a pasta de configuração do Claude Code
                             (padrão: CLAUDE_CONFIG_DIR ou ~/.claude)
 ";
 
-/// A skill do Claude Code (claude-code/vlauncher/SKILL.md), que o `vl instalar-skill` grava.
-const SKILL: &str = include_str!("../../../claude-code/vlauncher/SKILL.md");
-/// Na skill, o caminho do `vl` instalado no lugar de sempre; o `instalar-skill` põe o de verdade.
+/// As skills do Claude Code (claude-code/<nome>/SKILL.md), que o `vl instalar-skill` grava: a que roda os
+/// apps pelo vl e a que mantém o mapa da arquitetura.
+const SKILLS: [(&str, &str); 2] = [
+    ("vlauncher", include_str!("../../../claude-code/vlauncher/SKILL.md")),
+    ("vlauncher-arquitetura", include_str!("../../../claude-code/vlauncher-arquitetura/SKILL.md")),
+];
+/// Nas skills, o caminho do `vl` instalado no lugar de sempre; o `instalar-skill` põe o de verdade.
 const CAMINHO_PADRAO: &str = "$LOCALAPPDATA/vlauncher/vl.exe";
 
 const ERROR_FILE_NOT_FOUND: i32 = 2;
@@ -69,6 +76,7 @@ struct Opcoes {
     todas: bool,
     json: bool,
     sem_esperar: bool,
+    validar: bool,
     em: Option<String>,
 }
 
@@ -116,6 +124,7 @@ fn comando_canonico(palavra: &str) -> Option<&'static str> {
         "reiniciar" | "restart" => "reiniciar",
         "saida" | "saída" | "logs" | "log" => "saida",
         "abrir" | "open" | "mostrar" => "abrir",
+        "arquitetura" | "mapa" | "architecture" => "arquitetura",
         "instalar-skill" => "instalar-skill",
         _ => return None,
     })
@@ -148,6 +157,7 @@ fn ler_opcoes(brutos: &[String]) -> Result<Opcoes, String> {
             "--todas" | "--todos" => o.todas = true,
             "--json" => o.json = true,
             "--sem-esperar" => o.sem_esperar = true,
+            "--validar" | "--conferir" | "--validate" => o.validar = true,
             "--em" => o.em = Some(valor(&mut i, a)?),
             "-h" | "--help" | "--ajuda" => o.comando = "ajuda".into(),
             "-V" | "--version" | "--versao" => o.comando = "versao".into(),
@@ -162,8 +172,8 @@ fn ler_opcoes(brutos: &[String]) -> Result<Opcoes, String> {
     Ok(o)
 }
 
-fn conversar(o: &Opcoes) -> ExitCode {
-    let pasta = std::env::current_dir().ok().map(|p| p.to_string_lossy().into_owned());
+/// O pedido ao launcher: o comando, os argumentos que vieram e a pasta de onde o `vl` foi chamado.
+fn montar_pedido(o: &Opcoes, pasta: Option<String>) -> Value {
     let mut args = json!({});
     let campos = [
         ("app", (!o.app.is_empty()).then(|| json!(o.app.join(" ")))),
@@ -171,6 +181,7 @@ fn conversar(o: &Opcoes) -> ExitCode {
         ("local", o.local.as_ref().map(|v| json!(v))),
         ("linhas", o.linhas.map(|n| json!(n))),
         ("todas", o.todas.then_some(json!(true))),
+        ("validar", o.validar.then_some(json!(true))),
         ("esperar", Some(json!(!o.sem_esperar))),
     ];
     for (nome, valor) in campos {
@@ -178,7 +189,23 @@ fn conversar(o: &Opcoes) -> ExitCode {
             args[nome] = v;
         }
     }
-    let pedido = json!({ "comando": o.comando, "args": args, "pasta": pasta });
+    json!({ "comando": o.comando, "args": args, "pasta": pasta })
+}
+
+/// Com o launcher fechado, se o comando o abre: na bandeja (Some(true)) ou com a janela (Some(false)).
+fn abre_o_launcher(o: &Opcoes) -> Option<bool> {
+    match o.comando.as_str() {
+        "rodar" | "reiniciar" => Some(true),
+        "abrir" => Some(false),
+        // Só para conferir o mapa, na bandeja; para mostrá-lo, com a janela.
+        "arquitetura" => Some(o.validar),
+        _ => None,
+    }
+}
+
+fn conversar(o: &Opcoes) -> ExitCode {
+    let pasta = std::env::current_dir().ok().map(|p| p.to_string_lossy().into_owned());
+    let pedido = montar_pedido(o, pasta);
 
     let canal = match conectar() {
         Ok(Some(canal)) => canal,
@@ -193,11 +220,11 @@ fn conversar(o: &Opcoes) -> ExitCode {
                 }
                 return ExitCode::SUCCESS;
             }
-            "rodar" | "reiniciar" | "abrir" => match abrir_o_launcher(o.comando != "abrir") {
-                Ok(canal) => canal,
-                Err(erro) => return falhar(&erro, SEM_LAUNCHER),
+            _ => match abre_o_launcher(o).map(abrir_o_launcher) {
+                Some(Ok(canal)) => canal,
+                Some(Err(erro)) => return falhar(&erro, SEM_LAUNCHER),
+                None => return falhar("O vlauncher está fechado. Abra-o (o vl rodar também o abre).", SEM_LAUNCHER),
             },
-            _ => return falhar("O vlauncher está fechado. Abra-o (o vl rodar também o abre).", SEM_LAUNCHER),
         },
         Err(erro) => return falhar(&erro, SEM_LAUNCHER),
     };
@@ -296,7 +323,7 @@ fn abrir_o_launcher(na_bandeja: bool) -> Result<File, String> {
     Err("Abri o vlauncher, mas ele não respondeu em 30 s.".into())
 }
 
-/// Grava a skill vlauncher em <pasta do Claude Code>/skills/vlauncher/SKILL.md, com o caminho deste vl.
+/// Grava as skills em <pasta do Claude Code>/skills/<nome>/SKILL.md, com o caminho deste vl.
 fn instalar_skill(em: Option<&str>) -> Result<String, String> {
     let casa = std::env::var_os("USERPROFILE").map(PathBuf::from);
     let base = match em {
@@ -311,11 +338,20 @@ fn instalar_skill(em: Option<&str>) -> Result<String, String> {
             .ok_or("Não achei a pasta do Claude Code: diga qual com --em <pasta>.")?,
     };
     let vl = std::env::current_exe().map_err(|e| e.to_string())?.to_string_lossy().replace('\\', "/");
-    let pasta = base.join("skills").join("vlauncher");
-    fs::create_dir_all(&pasta).map_err(|e| format!("Não consegui criar {}: {e}", pasta.display()))?;
-    let arquivo = pasta.join("SKILL.md");
-    fs::write(&arquivo, SKILL.replace(CAMINHO_PADRAO, &vl)).map_err(|e| format!("Não consegui gravar {}: {e}", arquivo.display()))?;
-    Ok(format!("Skill vlauncher instalada em {}.", arquivo.display()))
+    let skills = base.join("skills");
+    gravar_skills(&skills, &vl)?;
+    Ok(format!("Skills vlauncher e vlauncher-arquitetura instaladas em {}.", skills.display()))
+}
+
+/// Cada skill em <skills>/<nome>/SKILL.md, com o caminho do vl no lugar do padrão.
+fn gravar_skills(skills: &Path, vl: &str) -> Result<(), String> {
+    for (nome, skill) in SKILLS {
+        let pasta = skills.join(nome);
+        fs::create_dir_all(&pasta).map_err(|e| format!("Não consegui criar {}: {e}", pasta.display()))?;
+        let arquivo = pasta.join("SKILL.md");
+        fs::write(&arquivo, skill.replace(CAMINHO_PADRAO, vl)).map_err(|e| format!("Não consegui gravar {}: {e}", arquivo.display()))?;
+    }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -350,8 +386,63 @@ mod testes {
     }
 
     #[test]
-    fn a_skill_traz_o_caminho_padrao_do_vl() {
-        assert!(SKILL.replace("\r\n", "\n").starts_with("---\nname: vlauncher\n"));
-        assert!(SKILL.contains(CAMINHO_PADRAO));
+    fn le_o_arquitetura_e_o_validar() {
+        for comando in ["arquitetura", "mapa", "architecture", "Arquitetura"] {
+            assert_eq!(ler(comando).unwrap().comando, "arquitetura", "{comando}");
+        }
+        for opcao in ["--validar", "--conferir", "--validate"] {
+            let o = ler(&format!("arquitetura {opcao} loja")).unwrap();
+            assert!(o.validar, "{opcao}");
+            assert_eq!(o.app, ["loja"]);
+        }
+        assert!(!ler("arquitetura loja").unwrap().validar);
+    }
+
+    #[test]
+    fn o_validar_vai_no_pedido() {
+        let pedido = montar_pedido(&ler("mapa --validar loja --json").unwrap(), Some(r"D:\projetos\loja".into()));
+        assert_eq!(pedido["comando"], "arquitetura");
+        assert_eq!(pedido["args"]["validar"], true);
+        assert_eq!(pedido["args"]["app"], "loja");
+        assert_eq!(pedido["pasta"], r"D:\projetos\loja");
+        let sem = montar_pedido(&ler("arquitetura").unwrap(), None);
+        assert!(sem["args"].get("validar").is_none());
+    }
+
+    #[test]
+    fn com_o_launcher_fechado_o_arquitetura_o_abre() {
+        let abre = |linha: &str| abre_o_launcher(&ler(linha).unwrap());
+        // Só para conferir, na bandeja; para mostrar o mapa, com a janela.
+        assert_eq!(abre("arquitetura --validar"), Some(true));
+        assert_eq!(abre("arquitetura loja"), Some(false));
+        assert_eq!(abre("rodar loja"), Some(true));
+        assert_eq!(abre("reiniciar"), Some(true));
+        assert_eq!(abre("abrir"), Some(false));
+        assert_eq!(abre("saida loja"), None);
+        assert_eq!(abre("apps"), None);
+    }
+
+    #[test]
+    fn as_skills_trazem_o_caminho_padrao_do_vl() {
+        let nomes: Vec<&str> = SKILLS.iter().map(|(nome, _)| *nome).collect();
+        assert_eq!(nomes, ["vlauncher", "vlauncher-arquitetura"]);
+        for (nome, skill) in SKILLS {
+            assert!(skill.replace("\r\n", "\n").starts_with(&format!("---\nname: {nome}\n")), "{nome}");
+            assert!(skill.contains(CAMINHO_PADRAO), "{nome}");
+        }
+    }
+
+    #[test]
+    fn grava_as_duas_skills_com_o_caminho_do_vl() {
+        let pasta = std::env::temp_dir().join(format!("vlauncher-skills-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&pasta);
+        let vl = "C:/Users/voce/AppData/Local/vlauncher/vl.exe";
+        gravar_skills(&pasta, vl).unwrap();
+        for nome in ["vlauncher", "vlauncher-arquitetura"] {
+            let skill = fs::read_to_string(pasta.join(nome).join("SKILL.md")).unwrap();
+            assert!(skill.contains(&format!("\"{vl}\"")), "{nome}");
+            assert!(!skill.contains(CAMINHO_PADRAO), "{nome}");
+        }
+        let _ = fs::remove_dir_all(&pasta);
     }
 }

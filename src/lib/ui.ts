@@ -1,6 +1,10 @@
-// O que está aberto na tela: o painel de um app ou de um subgrupo, o monitor, um diálogo, a busca.
+// O que está aberto na tela: o painel de um app ou de um subgrupo, o monitor, um diálogo, a busca, o mapa da
+// arquitetura.
 
 import { create } from 'zustand'
+
+/** De quem é o mapa da arquitetura aberto: de um app, ou de um subgrupo (os mapas dos apps dele juntos). */
+export type AlvoDaArquitetura = { tipo: 'app' | 'subgrupo'; id: string }
 
 export type Dialogo =
   | { tipo: 'grupo'; id?: string; pasta?: string; depoisImportar?: boolean }
@@ -21,6 +25,8 @@ interface EstadoUi {
   abaDoApp: Record<string, string>
   /** Arrastando um app: a prancha (app ou subgrupo) com que ele junta se for solto agora. */
   juntarCom: string | null
+  /** O canvas da arquitetura, por cima da galeria e dos painéis (abrir não os fecha: fechar volta a eles). */
+  arquitetura: AlvoDaArquitetura | null
   abrirApp(id: string | null): void
   abrirSubgrupo(id: string | null): void
   abrirMonitor(aberto: boolean): void
@@ -28,6 +34,7 @@ interface EstadoUi {
   abrirBusca(aberta: boolean): void
   escolherAba(appId: string, execucaoId: string): void
   marcarJuntar(id: string | null): void
+  abrirArquitetura(alvo: AlvoDaArquitetura | null): void
 }
 
 export const useUi = create<EstadoUi>()((set) => ({
@@ -38,6 +45,7 @@ export const useUi = create<EstadoUi>()((set) => ({
   buscaAberta: false,
   abaDoApp: {},
   juntarCom: null,
+  arquitetura: null,
   abrirApp: (appAberto) => set(appAberto ? { appAberto, subgrupoAberto: null, monitorAberto: false } : { appAberto }),
   abrirSubgrupo: (subgrupoAberto) =>
     set(subgrupoAberto ? { subgrupoAberto, appAberto: null, monitorAberto: false } : { subgrupoAberto }),
@@ -46,4 +54,5 @@ export const useUi = create<EstadoUi>()((set) => ({
   abrirBusca: (buscaAberta) => set({ buscaAberta }),
   escolherAba: (appId, execucaoId) => set((s) => ({ abaDoApp: { ...s.abaDoApp, [appId]: execucaoId } })),
   marcarJuntar: (juntarCom) => set({ juntarCom }),
+  abrirArquitetura: (arquitetura) => set({ arquitetura }),
 }))

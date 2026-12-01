@@ -178,6 +178,8 @@ export interface PedidoDoCanal {
     linhas?: number
     todas?: boolean
     esperar?: boolean
+    /** arquitetura: só confere o docs/arquitetura.json, sem abrir o canvas. */
+    validar?: boolean
   }
   /** A pasta de onde o `vl` foi chamado. */
   pasta?: string | null

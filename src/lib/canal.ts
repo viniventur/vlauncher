@@ -1,17 +1,20 @@
 // O que o `vl` pede ao launcher (src-tauri/src/canal.rs): o status, os apps, rodar, parar,
-// reiniciar, a saída. Só os apps e as variações que já estão aqui: o pedido traz nomes, nunca um
-// comando. Sem o nome do app, vale a pasta de onde o `vl` foi chamado (e a worktree em que ela está).
-// O nome de um subgrupo vale para todos os apps dele, cada um com a variação escolhida no subgrupo.
-// As respostas são texto para ler no terminal (é o que o Claude Code lê) e, para o --json, dados.
+// reiniciar, a saída, o mapa da arquitetura. Só os apps e as variações que já estão aqui: o pedido
+// traz nomes, nunca um comando. Sem o nome do app, vale a pasta de onde o `vl` foi chamado (e a
+// worktree em que ela está). O nome de um subgrupo vale para todos os apps dele, cada um com a
+// variação escolhida no subgrupo. As respostas são texto para ler no terminal (é o que o Claude Code
+// lê) e, para o --json, dados.
 
 import { api } from './api'
 import { acharVariacao, acharWorktree, appsDaPasta, localDoApp, pastaDoApp, pastaNaWorktree, Recusa, todosOsApps, variacaoPadrao } from './apps'
+import { ARQUIVO_DO_MAPA } from './arquitetura/formato'
+import { conferirApp, conferirSubgrupo, type Arquivo, type MapaAConferir } from './arquitetura/validar'
 import { useConfig } from './config'
 import { estaAtiva, pedidoDaVariacao, useExecucoes } from './execucoes'
 import { rotuloDaWorktree } from './git'
 import { useMonitor } from './monitor'
 import { alvosPeloNome, appsDoSubgrupo, subgruposValidos, variacaoNoSubgrupo } from './subgrupos'
-import { duracao, formatarCpu, formatarMemoria, mesmaPasta } from './texto'
+import { duracao, formatarCpu, formatarMemoria, mesmaPasta, nomeDaPasta } from './texto'
 import type { App, Config, Execucao, Linha, OndeEsta, PedidoDoCanal, RespostaDoCanal, Subgrupo, Uso, Variacao } from './tipos'
 import { useUi } from './ui'
 
@@ -28,7 +31,7 @@ const PARECE_ENDERECO = /https?:\/\/(?:localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1?\
 
 type Comando = (pedido: PedidoDoCanal) => Promise<RespostaDoCanal> | RespostaDoCanal
 
-const comandos: Record<string, Comando> = { status, apps, rodar, parar, reiniciar, saida, abrir }
+const comandos: Record<string, Comando> = { status, apps, rodar, parar, reiniciar, saida, abrir, arquitetura }
 
 /** Atende um pedido. Nunca lança: o erro vira a resposta. */
 export async function atender(pedido: PedidoDoCanal): Promise<RespostaDoCanal> {
@@ -198,6 +201,56 @@ async function abrir(pedido: PedidoDoCanal): Promise<RespostaDoCanal> {
   return { ok: true, texto: `Abri ${nome}.` }
 }
 
+/**
+ * O mapa da arquitetura. Sem --validar, traz o launcher com o canvas do app ou do subgrupo aberto, por cima
+ * dos painéis. Com --validar, só confere o docs/arquitetura.json (src/lib/arquitetura/validar.ts).
+ */
+async function arquitetura(pedido: PedidoDoCanal): Promise<RespostaDoCanal> {
+  if (pedido.args.validar) return validarArquitetura(pedido)
+  const { achado } = await achar(pedido)
+  const { abrirArquitetura } = useUi.getState()
+  if (achado.subgrupo) abrirArquitetura({ tipo: 'subgrupo', id: achado.subgrupo.id })
+  else abrirArquitetura({ tipo: 'app', id: achado.app.id })
+  await api.mostrarJanela()
+  const nome = achado.subgrupo ? `do subgrupo ${achado.subgrupo.nome}` : `de ${achado.app.nome}`
+  return { ok: true, texto: `Abri o mapa da arquitetura ${nome}.` }
+}
+
+/**
+ * Confere o mapa de um app (na worktree de onde o `vl` foi chamado, se for do repositório dele; senão, na
+ * escolhida em "Onde rodar") ou o de cada app de um subgrupo, e as referências entre eles. Sem o nome e fora
+ * de um app do launcher, o da pasta de onde o `vl` foi chamado.
+ */
+async function validarArquitetura(pedido: PedidoDoCanal): Promise<RespostaDoCanal> {
+  let encontrado: Awaited<ReturnType<typeof achar>>
+  try {
+    encontrado = await achar(pedido)
+  } catch (erro) {
+    const pasta = pedido.pasta?.trim()
+    if (!(erro instanceof ForaDeUmApp) || !pasta) throw erro
+    const nome = nomeDaPasta(pasta)
+    return conferirApp({ id: pasta, nome, pasta, repositorio: nome, arquivo: await lerArquivo(pasta) })
+  }
+  const { achado, onde } = encontrado
+  const doApp = async (app: App): Promise<MapaAConferir> => {
+    const pasta = (onde && pastaNaWorktree(app, onde)) || pastaDoApp(app)
+    return { id: app.id, nome: app.nome, pasta, repositorio: nomeDaPasta(app.pasta), arquivo: await lerArquivo(pasta) }
+  }
+  if (!achado.subgrupo) return conferirApp(await doApp(achado.app))
+  return conferirSubgrupo(achado.subgrupo.nome, await Promise.all(achado.apps.map(doApp)))
+}
+
+/** O docs/arquitetura.json da pasta, pelo núcleo. O erro dele (o arquivo grande demais) vira a resposta. */
+async function lerArquivo(pasta: string): Promise<Arquivo> {
+  try {
+    const leitura = await api.lerMapa(pasta, null)
+    // Sem a data da leitura anterior, o núcleo nunca responde `igual`.
+    return leitura.estado === 'igual' ? { estado: 'falhou', erro: `Não consegui ler o ${ARQUIVO_DO_MAPA} em ${pasta}.` } : leitura
+  } catch (erro) {
+    return { estado: 'falhou', erro: String(erro) }
+  }
+}
+
 // ---------------------------------------------------------------------------------------------
 // O app ou o subgrupo, a worktree e a espera
 
@@ -208,6 +261,9 @@ interface SubgrupoDoPedido {
   apps: App[]
   app?: undefined
 }
+
+/** A recusa do achar quando o pedido não traz o nome e a pasta de onde o `vl` foi chamado não é de nenhum app. */
+class ForaDeUmApp extends Recusa {}
 
 /** O app ou o subgrupo do pedido: pelo nome ou, sem nome, o app da pasta de onde o `vl` foi chamado. */
 async function achar(pedido: PedidoDoCanal): Promise<{ achado: Achado; onde: OndeEsta | null }> {
@@ -236,7 +292,7 @@ async function achar(pedido: PedidoDoCanal): Promise<{ achado: Achado; onde: Ond
     return { achado: { subgrupo, apps: appsDoSubgrupo(subgrupo, grupo) }, onde }
   }
   if (consulta) throw new Recusa(`Nada no launcher se chama "${consulta}". ${quaisApps(config)}`)
-  throw new Recusa(`Nenhum app do launcher${pasta ? ` em ${pasta}` : ''}: diga qual (vl rodar <app>). ${quaisApps(config)}`)
+  throw new ForaDeUmApp(`Nenhum app do launcher${pasta ? ` em ${pasta}` : ''}: diga qual (vl ${pedido.comando} <app>). ${quaisApps(config)}`)
 }
 
 function quaisApps(config: Config) {
