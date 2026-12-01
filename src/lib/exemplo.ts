@@ -2,7 +2,21 @@
 // do Vite. Não entra no app instalado (o api.ts só importa este arquivo fora do Tauri).
 
 import type { Api } from './api'
-import type { Amostra, Config, Execucao, Linha, Locais, PedidoDoCanal, Projeto, Worktree } from './tipos'
+import { MAPA_DA_API, MAPA_DA_LOJA } from './arquitetura/exemplos'
+import type { Mapa } from './arquitetura/formato'
+import type {
+  Amostra,
+  Config,
+  Conteiner,
+  Execucao,
+  LeituraDoMapa,
+  Linha,
+  Locais,
+  PedidoDoCanal,
+  Projeto,
+  SituacaoDoMapa,
+  Worktree,
+} from './tipos'
 
 const ouvintes = {
   estado: new Set<(e: Execucao) => void>(),
@@ -104,12 +118,12 @@ const SAIDA_DO_VITE = [
   '[0]   ➜  Network: http://192.168.0.12:8080/',
 ]
 
-// A API de pagamentos (a2) tem a saída dela, e o resto imita o Vite.
+// A API de pagamentos (a2) tem a saída dela, na porta do `vivo` do mapa dela, e o resto imita o Vite.
 const SAIDAS: Record<string, { inicio: string[]; batida: () => string; portas: number[] }> = {
   a2: {
-    inicio: ['> api-pagamentos@2.3.0 dev', '> tsx watch src/servidor.ts', 'migrações em dia (42)', 'API de pagamentos em http://localhost:4000'],
+    inicio: ['> api-pagamentos@2.3.0 dev', '> tsx watch src/servidor.ts', 'migrações em dia (42)', 'API de pagamentos em http://localhost:3000'],
     batida: () => `POST /pagamentos/pix 201 em ${(Math.random() * 60 + 20).toFixed(0)} ms`,
-    portas: [4000],
+    portas: [3000],
   },
 }
 const saidaDoVite = (rotulo: string) => ({
@@ -224,6 +238,24 @@ Object.assign(window, {
   },
 })
 
+// A arquitetura de mentira: os mapas da loja-online e da api-pagamentos (./arquitetura/exemplos.ts), cada um
+// com uma data de modificação fixa. Os outros apps não têm mapa.
+const MAPAS: Record<string, { mapa: Mapa; modificado: number }> = {
+  'loja-online': { mapa: MAPA_DA_LOJA, modificado: Date.UTC(2026, 10, 29, 17, 42) },
+  'api-pagamentos': { mapa: MAPA_DA_API, modificado: Date.UTC(2026, 10, 28, 13, 5) },
+}
+
+/** O app de exemplo da pasta: a principal dele ou uma worktree dentro dela. */
+const appDaPasta = (pasta: string) => pasta.split(/[\\/]/).find((parte) => Object.hasOwn(MAPAS, parte))
+
+// O docker compose da API de pagamentos de pé: o banco saudável, o Redis sem healthcheck e a fila subindo.
+const PASTA_DA_API = 'D:\\projetos\\trabalho\\api-pagamentos'
+const CONTEINERES: Conteiner[] = [
+  { pasta: PASTA_DA_API, servico: 'db', estado: 'running', saude: 'healthy' },
+  { pasta: PASTA_DA_API, servico: 'redis', estado: 'running', saude: null },
+  { pasta: PASTA_DA_API, servico: 'fila', estado: 'running', saude: 'starting' },
+]
+
 export const exemplo: Api = {
   caminhoDados: async () => 'C:\\Users\\voce\\AppData\\Roaming\\br.com.viniciusventura.launcher',
   carregarConfig: async () => salvo() ?? structuredClone(configInicial),
@@ -326,11 +358,30 @@ export const exemplo: Api = {
     return projetos.filter((p): p is Projeto => p !== null)
   },
 
+  async lerMapa(pasta, conhecido): Promise<LeituraDoMapa> {
+    const doApp = MAPAS[appDaPasta(pasta) ?? '']
+    if (!doApp) return { estado: 'ausente' }
+    if (conhecido === doApp.modificado) return { estado: 'igual' }
+    return { estado: 'lido', texto: JSON.stringify(doApp.mapa, null, 2), modificado: doApp.modificado }
+  },
+  async situacaoDoMapa(pasta): Promise<SituacaoDoMapa | null> {
+    const dia = 86400
+    const agora = Math.floor(Date.now() / 1000)
+    const app = appDaPasta(pasta)
+    // A API mexeu no compose depois do mapa (o aviso de mapa velho); a loja está em dia.
+    if (app === 'api-pagamentos') return { commit: 'a1b2c3d', data: agora - 3 * dia, editando: false, mudaram: ['docker-compose.yml'] }
+    if (app === 'loja-online') return { commit: '5e6f7a8', data: agora - 2 * dia, editando: false, mudaram: [] }
+    return null
+  },
+  conteineres: async () => CONTEINERES.map((c) => ({ ...c })),
+  caminhoDoVl: async () => 'C:/Users/voce/AppData/Local/vlauncher/vl.exe',
+
   abrirUrl: async (url) => void window.open(url, '_blank'),
   abrirPasta: async () => undefined,
   abrirVscode: async () => undefined,
   abrirTerminal: async () => undefined,
-  abrirClaude: async (pasta, comando) => console.info('[exemplo] Claude Code:', comando, 'em', pasta),
+  abrirClaude: async (pasta, comando, pedido) =>
+    console.info('[exemplo] Claude Code:', comando, 'em', pasta, ...(pedido ? ['com o pedido:', pedido] : [])),
 
   // Sem diálogos do navegador (eles travam a página): a pasta padrão e o "sim" direto.
   escolherPasta: async (_titulo, padrao) => padrao ?? 'D:\\projetos\\trabalho',

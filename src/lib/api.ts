@@ -6,7 +6,22 @@ import { listen, type UnlistenFn } from '@tauri-apps/api/event'
 import { getCurrentWebview } from '@tauri-apps/api/webview'
 import { Effect, getCurrentWindow } from '@tauri-apps/api/window'
 import { ask, open } from '@tauri-apps/plugin-dialog'
-import type { Amostra, Config, Execucao, Linha, Locais, OndeEsta, Pedido, PedidoDoCanal, Projeto, RespostaDoCanal, Tema } from './tipos'
+import type {
+  Amostra,
+  Config,
+  Conteiner,
+  Execucao,
+  LeituraDoMapa,
+  Linha,
+  Locais,
+  OndeEsta,
+  Pedido,
+  PedidoDoCanal,
+  Projeto,
+  RespostaDoCanal,
+  SituacaoDoMapa,
+  Tema,
+} from './tipos'
 
 export const dentroDoTauri = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window
 
@@ -42,11 +57,21 @@ export interface Api {
   inspecionarPasta(pasta: string): Promise<Projeto | null>
   escanearPasta(pasta: string): Promise<Projeto[]>
 
+  /** O docs/arquitetura.json da pasta. Com `conhecido` (o `modificado` da última leitura), `igual` se ele não mudou. */
+  lerMapa(pasta: string, conhecido: number | null): Promise<LeituraDoMapa>
+  /** O que o git diz do mapa (null: a pasta não está num repositório). */
+  situacaoDoMapa(pasta: string): Promise<SituacaoDoMapa | null>
+  /** Os contêineres do docker compose da máquina (null: o Docker fora do ar). */
+  conteineres(): Promise<Conteiner[] | null>
+  /** O vl.exe ao lado do launcher, com barras /, se existir. */
+  caminhoDoVl(): Promise<string | null>
+
   abrirUrl(url: string): Promise<void>
   abrirPasta(pasta: string): Promise<void>
   abrirVscode(pasta: string): Promise<void>
   abrirTerminal(pasta: string, comando?: string, env?: [string, string][]): Promise<void>
-  abrirClaude(pasta: string, comando: string): Promise<void>
+  /** Com o pedido (src/lib/arquitetura/pedidos.ts), a sessão já começa com ele. */
+  abrirClaude(pasta: string, comando: string, pedido?: string): Promise<void>
 
   escolherPasta(titulo: string, padrao?: string): Promise<string | null>
   /** Abre na pasta dada (a da foto atual, para trocar por outra dali). */
@@ -110,12 +135,17 @@ const tauri: Api = {
   inspecionarPasta: (pasta) => invoke('inspecionar_pasta', { pasta }),
   escanearPasta: (pasta) => invoke('escanear_pasta', { pasta }),
 
+  lerMapa: (pasta, conhecido) => invoke('ler_mapa', { pasta, conhecido }),
+  situacaoDoMapa: (pasta) => invoke('situacao_do_mapa', { pasta }),
+  conteineres: () => invoke('conteineres'),
+  caminhoDoVl: () => invoke('caminho_do_vl'),
+
   abrirUrl: (url) => invoke('abrir_url', { url }),
   abrirPasta: (pasta) => invoke('abrir_pasta', { pasta }),
   abrirVscode: (pasta) => invoke('abrir_vscode', { pasta }),
   abrirTerminal: (pasta, comando, env) =>
     invoke('abrir_terminal', { pasta, comandoInicial: comando ?? null, env: env ?? null }),
-  abrirClaude: (pasta, comando) => invoke('abrir_claude', { pasta, comando }),
+  abrirClaude: (pasta, comando, pedido) => invoke('abrir_claude', { pasta, comando, pedido: pedido ?? null }),
 
   async escolherPasta(titulo, padrao) {
     const r = await open({ directory: true, title: titulo, defaultPath: padrao })

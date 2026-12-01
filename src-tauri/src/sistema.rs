@@ -2,6 +2,7 @@
 //! o VS Code, o Windows Terminal e o navegador.
 
 use std::os::windows::process::CommandExt;
+use std::path::Path;
 use std::process::Command;
 use tauri::AppHandle;
 use tauri_plugin_opener::OpenerExt;
@@ -104,20 +105,47 @@ pub fn comando_do_claude(comando: &str) -> Result<&str, String> {
     }
 }
 
+/// O pedido ao Claude Code (gerar, atualizar ou corrigir o mapa da arquitetura), limpo para a linha do
+/// PowerShell: só letras e números (com acento), espaço e `.,:()/-_'?!`. O resto vira espaço (o `;`
+/// separa os comandos do Windows Terminal; as aspas, também as curvas, que o PowerShell lê como retas,
+/// fechariam o texto; `&|<>^%` o cmd leria num `claude.cmd`), e os espaços seguidos viram um.
+fn pedido_seguro(pedido: &str) -> String {
+    pedido
+        .chars()
+        .map(|c| if c.is_alphanumeric() || " .,:()/-_'?!".contains(c) { c } else { ' ' })
+        .collect::<String>()
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// A linha do PowerShell: o comando da conta e, se houver pedido, ele entre aspas simples (com a `'`
+/// dobrada), que o `claude` recebe como a primeira mensagem da sessão.
+fn linha_do_claude(comando: &str, pedido: Option<&str>) -> Result<String, String> {
+    let comando = comando_do_claude(comando)?;
+    let pedido = pedido.map(pedido_seguro).unwrap_or_default();
+    if pedido.is_empty() {
+        Ok(comando.to_string())
+    } else {
+        Ok(format!("{comando} '{}'", pedido.replace('\'', "''")))
+    }
+}
+
 fn no_path(programa: &str) -> bool {
     std::env::var_os("PATH").is_some_and(|path| std::env::split_paths(&path).any(|pasta| pasta.join(programa).is_file()))
 }
 
 /// O Claude Code na pasta, com o comando da conta escolhida. Abre o PowerShell (que carrega o perfil)
 /// e não o cmd: quem tem mais de uma conta costuma escolhê-la por uma função do perfil, que muda a
-/// CLAUDE_CONFIG_DIR antes de chamar o `claude`.
+/// CLAUDE_CONFIG_DIR antes de chamar o `claude`. Com um pedido, a sessão já começa com ele (a função
+/// do perfil precisa repassar os argumentos, com `@args`).
 #[tauri::command]
-pub fn abrir_claude(pasta: String, comando: String) -> Result<(), String> {
-    let linha = comando_do_claude(&comando)?;
+pub fn abrir_claude(pasta: String, comando: String, pedido: Option<String>) -> Result<(), String> {
+    let linha = linha_do_claude(&comando, pedido.as_deref())?;
     let shell = if no_path("pwsh.exe") { "pwsh.exe" } else { "powershell.exe" };
 
     let mut wt = self::comando("wt.exe");
-    wt.args(["-d", &pasta, shell, "-NoExit", "-Command", linha]);
+    wt.args(["-d", &pasta, shell, "-NoExit", "-Command", &linha]);
     if wt.spawn().is_ok() {
         return Ok(());
     }
@@ -125,6 +153,18 @@ pub fn abrir_claude(pasta: String, comando: String) -> Result<(), String> {
     let mut cmd = Command::new("cmd");
     cmd.current_dir(&pasta).raw_arg(format!("/C start \"\" {shell} -NoExit -Command {linha}"));
     cmd.spawn().map(|_| ()).map_err(|e| format!("Não consegui abrir o Claude Code: {e}"))
+}
+
+/// O vl.exe ao lado do executável dado, se existir, com barras `/`.
+fn vl_ao_lado(exe: &Path) -> Option<String> {
+    let vl = exe.parent()?.join("vl.exe");
+    vl.is_file().then(|| vl.to_string_lossy().replace('\\', "/"))
+}
+
+/// O `vl` instalado com o launcher, para o pedido ao Claude Code dizer como instalar a skill.
+#[tauri::command]
+pub fn caminho_do_vl() -> Option<String> {
+    vl_ao_lado(&std::env::current_exe().ok()?)
 }
 
 /// Encerra um processo e todos os que ele abriu (o `npm run dev` abre node, que abre o vite...).
@@ -186,6 +226,42 @@ mod testes {
         for perigoso in ["claude; Remove-Item x", "claude & calc", "claude | x", "$(calc)", "claude `calc`", ""] {
             assert!(comando_do_claude(perigoso).is_err(), "{perigoso}");
         }
+    }
+
+    #[test]
+    fn limpa_o_pedido_ao_claude() {
+        let pedido = "Confira o docs/arquitetura.json (seguindo a skill vlauncher-arquitetura): o compose_dev mudou? Sim!";
+        assert_eq!(pedido_seguro(pedido), pedido);
+        assert_eq!(pedido_seguro("  Atualize   a ação d'água,\tjá  "), "Atualize a ação d'água, já");
+        assert_eq!(pedido_seguro("a; b & c | d \"e\" `f` $g <h> ^i %j\r\nk"), "a b c d e f g h i j k");
+        // As aspas curvas, que o PowerShell também lê como aspas, e o travessão.
+        assert_eq!(pedido_seguro("‘um’ “dois” — três"), "um dois três");
+        assert_eq!(pedido_seguro(" ;&| "), "");
+    }
+
+    #[test]
+    fn o_pedido_vai_entre_aspas_simples_depois_do_comando() {
+        assert_eq!(linha_do_claude(" claude ", None), Ok("claude".to_string()));
+        assert_eq!(linha_do_claude("claude-trabalho", Some("")), Ok("claude-trabalho".to_string()));
+        assert_eq!(linha_do_claude("claude", Some(" ; & ")), Ok("claude".to_string()));
+        assert_eq!(
+            linha_do_claude("claude-trabalho --continue", Some("Confira o mapa; e o compose.")),
+            Ok("claude-trabalho --continue 'Confira o mapa e o compose.'".to_string())
+        );
+        assert_eq!(linha_do_claude("claude", Some("o app d'água")), Ok("claude 'o app d''água'".to_string()));
+        assert!(linha_do_claude("claude; calc", Some("Crie o mapa.")).is_err());
+    }
+
+    #[test]
+    fn acha_o_vl_ao_lado_do_launcher() {
+        let pasta = std::env::temp_dir().join(format!("vlauncher-vl-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&pasta);
+        std::fs::create_dir_all(&pasta).unwrap();
+        let exe = pasta.join("vlauncher.exe");
+        assert_eq!(vl_ao_lado(&exe), None);
+        std::fs::write(pasta.join("vl.exe"), b"").unwrap();
+        assert_eq!(vl_ao_lado(&exe), Some(format!("{}/vl.exe", pasta.to_string_lossy().replace('\\', "/"))));
+        let _ = std::fs::remove_dir_all(&pasta);
     }
 
     #[test]

@@ -1,3 +1,4 @@
+mod arquitetura;
 mod canal;
 mod dados;
 mod git;
@@ -98,6 +99,10 @@ pub fn run() {
             sistema::abrir_vscode,
             sistema::abrir_terminal,
             sistema::abrir_claude,
+            sistema::caminho_do_vl,
+            arquitetura::ler_mapa,
+            arquitetura::situacao_do_mapa,
+            arquitetura::conteineres,
             janela::mostrar_janela,
             canal::responder_canal,
             canal::canal_pronto,
