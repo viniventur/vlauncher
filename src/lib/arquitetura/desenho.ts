@@ -110,9 +110,11 @@ interface Peca {
   alvo: EntradaDoDesenho | null
 }
 
-// Onde chega quem aponta para um componente. `semEntrada`: o app que recebeu a ponta no quadro por não dizer a entrada.
+// Onde chega quem aponta para um componente: a chave, o app em que ela fica e, se a ponta foi para o quadro por
+// falta da entrada, o app que não a diz.
 interface Destino {
   chave: string
+  app: EntradaDoDesenho
   semEntrada?: EntradaDoDesenho
 }
 
@@ -169,6 +171,21 @@ function voltaAEla(inicio: EntradaDoDesenho, resto: EntradaDoDesenho[], aponta: 
   return false
 }
 
+/**
+ * As arestas da busca de caminho dos fluxos: as setas e, com quadros, uma ligação invisível de cada quadro com cada
+ * cartão do app dele (a chave começa com `dentro:`), porque o quadro representa o app inteiro: entra e sai por
+ * qualquer cartão dele. O canvas pula a viagem nesses trechos.
+ */
+export function arestasDoCaminho(desenho: Desenho): Aresta[] {
+  const setas = desenho.setas.map(({ chave, de, para }) => ({ chave, de, para }))
+  const dentro = desenho.quadros.flatMap((quadro) =>
+    desenho.cartoes
+      .filter((cartao) => cartao.appId === quadro.appId)
+      .map((cartao) => ({ chave: `dentro:${quadro.chave}:${cartao.chave}`, de: quadro.chave, para: cartao.chave })),
+  )
+  return [...setas, ...dentro]
+}
+
 export function desenhar(entradas: EntradaDoDesenho[], opcoes: OpcoesDoDesenho): Desenho {
   const juntar = opcoes.quadros
   const desenho: Desenho = { cartoes: [], zonas: [], quadros: [], setas: [], fluxos: [], problemas: [] }
@@ -212,11 +229,11 @@ export function desenhar(entradas: EntradaDoDesenho[], opcoes: OpcoesDoDesenho):
   const destino = (entrada: EntradaDoDesenho, id: string, vistas = new Set<string>()): Destino => {
     const chave = chaveDe(entrada.appId, id)
     const { alvo } = pecas.get(chave)!
-    if (!alvo) return { chave }
+    if (!alvo) return { chave, app: entrada }
     const quadro = chaveDoQuadro(alvo.appId)
-    if (!alvo.mapa) return { chave: quadro }
-    if (alvo.mapa.entrada === undefined) return { chave: quadro, semEntrada: alvo }
-    if (vistas.has(chave)) return { chave: quadro }
+    if (!alvo.mapa) return { chave: quadro, app: alvo }
+    if (alvo.mapa.entrada === undefined) return { chave: quadro, app: alvo, semEntrada: alvo }
+    if (vistas.has(chave)) return { chave: quadro, app: alvo }
     vistas.add(chave)
     return destino(alvo, alvo.mapa.entrada, vistas)
   }
@@ -277,15 +294,15 @@ export function desenhar(entradas: EntradaDoDesenho[], opcoes: OpcoesDoDesenho):
   }
 
   // As setas. A ponta que chega numa referência resolvida vai para o destino dela; a que sai dela sai do quadro
-  // do outro app, sem aviso (a entrada é por onde a requisição entra no app, não por onde sai). A seta com as duas
-  // pontas na mesma chave fica de fora.
+  // do outro app, sem aviso (a entrada é por onde a requisição entra no app, não por onde sai). Ficam de fora a
+  // seta com as duas pontas na mesma chave e a que sai do quadro de um app e chega nele mesmo.
   const montadas: Montada[] = []
   for (const entrada of ordem) {
     for (const [i, ligacao] of (entrada.mapa?.ligacoes ?? []).entries()) {
       const { componente: origem, alvo: saida } = peca(entrada, ligacao.de)
       const de = saida ? chaveDoQuadro(saida.appId) : chaveDe(entrada.appId, ligacao.de)
       const para = destino(entrada, ligacao.para)
-      if (de === para.chave) continue
+      if (de === para.chave || saida === para.app) continue
       const seta: SetaDesenhada = {
         chave: `seta:${entrada.appId}:${i}`,
         de,
@@ -298,9 +315,12 @@ export function desenhar(entradas: EntradaDoDesenho[], opcoes: OpcoesDoDesenho):
       montadas.push({ seta, entrada, saida, aviso })
     }
   }
-  // A seta que sai do quadro de um app fica de fora quando outra já sai de um cartão dele para o mesmo lugar.
-  for (const { seta, entrada, saida, aviso } of montadas) {
-    if (saida && montadas.some((m) => !m.saida && m.entrada === saida && m.seta.para === seta.para)) continue
+  // A seta que sai do quadro de um app fica de fora quando outra já faz o mesmo caminho: uma que sai de um cartão
+  // dele, ou uma anterior que sai do mesmo quadro, para o mesmo lugar.
+  for (const [i, { seta, entrada, saida, aviso }] of montadas.entries()) {
+    const repete = (m: Montada, j: number) =>
+      m.seta.para === seta.para && (m.saida ? m.saida === saida && j < i : m.entrada === saida)
+    if (saida && montadas.some(repete)) continue
     desenho.setas.push(seta)
     if (aviso) avisar(entrada, aviso)
   }
@@ -334,8 +354,8 @@ export function desenhar(entradas: EntradaDoDesenho[], opcoes: OpcoesDoDesenho):
     return passos
   }
 
-  // Os fluxos, e o aviso de cada passo a que as setas não levam a partir do anterior.
-  const arestas: Aresta[] = desenho.setas.map(({ chave, de, para }) => ({ chave, de, para }))
+  // Os fluxos, e o aviso de cada passo a que não se chega a partir do anterior (pelas setas e pelos quadros).
+  const arestas = arestasDoCaminho(desenho)
   for (const entrada of ordem) {
     for (const fluxo of entrada.mapa?.fluxos ?? []) {
       const passos = expandir(entrada, fluxo, [])

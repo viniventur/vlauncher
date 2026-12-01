@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { desenhar, type EntradaDoDesenho } from './desenho'
+import { arestasDoCaminho, desenhar, type EntradaDoDesenho } from './desenho'
 import type { Fluxo, Mapa } from './formato'
 import { FOLGA_DA_ZONA, PASSO } from './grade'
 
@@ -441,6 +441,84 @@ describe('desenhar o mapa juntado', () => {
       { chave: 'seta:front:0', de: 'front:navegador', para: 'infra:proxy', rotulo: '/api', saida: 'right', entrada: 'left' },
       { chave: 'seta:api:0', de: 'quadro:infra', para: 'api:api', saida: 'left', entrada: 'right' },
     ])
+    expect(d.problemas).toEqual([])
+  })
+
+  it('descarta a seta que sai do quadro de um app e chega num cartão dele', () => {
+    const loja = mapaDaLoja({
+      componentes: [...mapaDaLoja().componentes, { id: 'admin', nome: 'Admin', coluna: 1, linha: 1, repositorio: 'loja-api' }],
+      ligacoes: [...mapaDaLoja().ligacoes, { de: 'api', para: 'admin' }],
+    })
+    // A seta entre as duas referências à API sairia do quadro dela e chegaria no nginx, dentro dele mesmo.
+    const d = desenhar([lojaFront(loja), lojaApi()], { quadros: true })
+    expect(d.setas.map((s) => [s.chave, s.de, s.para])).toEqual([
+      ['seta:front:0', 'front:navegador', 'api:nginx'],
+      ['seta:api:0', 'api:nginx', 'api:api'],
+      ['seta:api:1', 'api:api', 'api:postgres'],
+    ])
+  })
+
+  it('junta numa só as setas que saem do mesmo quadro para o mesmo lugar, ficando a primeira', () => {
+    const loja = mapaDaLoja({
+      componentes: [...mapaDaLoja().componentes, { id: 'admin', nome: 'Admin', coluna: 1, linha: 1, repositorio: 'loja-api' }],
+      ligacoes: [...mapaDaLoja().ligacoes, { de: 'api', para: 'navegador' }, { de: 'admin', para: 'navegador' }],
+    })
+    // As duas referências à API respondem ao navegador: as duas setas sairiam do quadro dela para ele.
+    const d = desenhar([lojaFront(loja), lojaApi()], { quadros: true })
+    expect(d.setas.map((s) => [s.chave, s.de, s.para])).toEqual([
+      ['seta:front:0', 'front:navegador', 'api:nginx'],
+      ['seta:front:1', 'quadro:api', 'front:navegador'],
+      ['seta:api:0', 'api:nginx', 'api:api'],
+      ['seta:api:1', 'api:api', 'api:postgres'],
+    ])
+  })
+})
+
+describe('o caminho dos fluxos pelos quadros', () => {
+  it('dá as setas e, com quadros, a ligação de cada quadro com os cartões do app dele', () => {
+    const semSetaDaApi = desenhar([lojaFront(), lojaApi(null)], { quadros: true })
+    expect(arestasDoCaminho(semSetaDaApi)).toEqual([
+      { chave: 'seta:front:0', de: 'front:navegador', para: 'quadro:api' },
+      { chave: 'dentro:quadro:front:front:navegador', de: 'quadro:front', para: 'front:navegador' },
+    ])
+    expect(arestasDoCaminho(desenhar([lojaFront()], { quadros: false }))).toEqual([
+      { chave: 'seta:front:0', de: 'front:navegador', para: 'front:api' },
+    ])
+  })
+
+  it('acha o caminho do proxy à API pelo quadro da infra, na cadeia', () => {
+    const criarPedido: Fluxo = {
+      id: 'criar-pedido',
+      nome: 'Criar o pedido',
+      passos: [
+        { em: 'borda', texto: 'O pedido chega pela borda.' },
+        { em: 'api', texto: 'A API grava o pedido.' },
+      ],
+    }
+    const api = { ...apiAtrasDaBorda(), fluxos: [criarPedido] }
+    const d = desenhar([lojaFront(), lojaApi(api), lojaInfra()], { quadros: true })
+    // A seta chega no proxy, e a borda → api sai do quadro da infra: o quadro liga os dois.
+    expect(d.fluxos[0]!.passos.map((p) => p.em)).toEqual(['front:navegador', 'infra:proxy', 'api:api', 'front:navegador'])
+    expect(d.problemas).toEqual([])
+  })
+
+  it('acha o caminho do quadro do front até o nginx, pelo navegador', () => {
+    const responder: Fluxo = {
+      id: 'responder',
+      nome: 'Responder',
+      passos: [
+        { em: 'loja', texto: 'A loja manda o pedido.' },
+        { em: 'nginx', texto: 'O Nginx recebe o pedido.' },
+      ],
+    }
+    const api = mapaDaApi({
+      componentes: [...mapaDaApi().componentes, { id: 'loja', nome: 'A loja', repositorio: 'loja-front' }],
+      ligacoes: [...mapaDaApi().ligacoes, { de: 'loja', para: 'nginx' }],
+      fluxos: [...mapaDaApi().fluxos, responder],
+    })
+    const d = desenhar([lojaFront(), lojaApi(api)], { quadros: true })
+    // O front não diz a entrada: o passo na loja vai para o quadro dele, e a seta repetida do quadro saiu.
+    expect(d.fluxos[2]).toMatchObject({ chave: 'api:responder', passos: [{ em: 'quadro:front' }, { em: 'api:nginx' }] })
     expect(d.problemas).toEqual([])
   })
 })
