@@ -13,8 +13,8 @@ pub const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 /// Grupo de processos próprio: o Ctrl+C de um app não chega aos outros.
 pub const CREATE_NEW_PROCESS_GROUP: u32 = 0x0000_0200;
 
-/// Com ela, o cmd não procura o programa na pasta atual antes do PATH: um `code.cmd`, um `pwsh.exe` ou um
-/// `cmd.bat` plantado na pasta de um repositório não é o escolhido.
+/// Com ela, o cmd não procura o programa na pasta atual antes do PATH: um `code.cmd` ou um `pwsh.exe` plantado
+/// na pasta de um repositório não é o escolhido. A reserva do terminal fica sem ela (ver o cmd_do_terminal).
 const SEM_A_PASTA_ATUAL: &str = "NoDefaultCurrentDirectoryInExePath";
 
 /// Um `Command` que não abre janela de console.
@@ -128,17 +128,16 @@ pub fn abrir_terminal(pasta: String, comando_inicial: Option<String>, env: Optio
     cmd_do_terminal(&pasta, linha.as_deref()).spawn().map(|_| ()).map_err(|e| format!("Não consegui abrir o terminal: {e}"))
 }
 
-/// A janela do cmd na pasta, sem o Windows Terminal. O `start "" cmd` não procura o cmd na pasta (um `cmd.bat`
-/// plantado ali); o cmd de dentro volta a procurar, como o app que roda pelo launcher, para a linha que roda um
-/// script da própria pasta. O `start ""` precisa chegar ao cmd com as aspas como estão: daí o raw_arg.
+/// A janela do cmd na pasta, sem o Windows Terminal. Sem o NoDefaultCurrentDirectoryInExePath, de propósito: a
+/// linha é a do próprio app, na pasta dele, e achar um script ali (o `start.cmd`) é o certo, como no app que roda
+/// pelo launcher. E o cmd de fora também lê a linha (um `&&` dela é dele), então a variável valeria para ela. O
+/// `start ""` precisa chegar ao cmd com as aspas como estão: daí o raw_arg.
 fn cmd_do_terminal(pasta: &str, linha: Option<&str>) -> Command {
-    let volta = format!("set \"{SEM_A_PASTA_ATUAL}=\"");
-    let dentro = match linha {
-        Some(linha) => format!("{volta} && {linha}"),
-        None => volta,
-    };
     let mut cmd = Command::new("cmd");
-    cmd.current_dir(pasta).env(SEM_A_PASTA_ATUAL, "1").raw_arg(format!("/C start \"\" cmd /K {dentro}"));
+    cmd.current_dir(pasta).raw_arg(match linha {
+        Some(linha) => format!("/C start \"\" cmd /K {linha}"),
+        None => "/C start \"\" cmd".into(),
+    });
     cmd
 }
 
@@ -388,18 +387,14 @@ mod testes {
         assert_eq!(claude.get_current_dir(), Some(Path::new(pasta)));
         assert_eq!(programa_e_argumentos(&claude).1, ["/V:OFF /C start \"\" pwsh.exe -NoExit -Command claude 'Crie o mapa.'"]);
 
-        // O terminal: o cmd de dentro volta a procurar na pasta, para a linha do app que roda um script dela.
-        let terminal = cmd_do_terminal(pasta, Some("start.cmd"));
-        assert!(tem_sem_a_pasta(&terminal));
+        // O terminal fica como era: a linha do app acha o script da própria pasta (o `start.cmd`), sem a variável.
+        let terminal = cmd_do_terminal(pasta, Some("set \"PORTA=3000\" && start.cmd"));
+        assert_eq!(variaveis(&terminal), []);
         assert_eq!(terminal.get_current_dir(), Some(Path::new(pasta)));
-        assert_eq!(
-            programa_e_argumentos(&terminal).1,
-            ["/C start \"\" cmd /K set \"NoDefaultCurrentDirectoryInExePath=\" && start.cmd"]
-        );
-        assert_eq!(
-            programa_e_argumentos(&cmd_do_terminal(pasta, None)).1,
-            ["/C start \"\" cmd /K set \"NoDefaultCurrentDirectoryInExePath=\""]
-        );
+        assert_eq!(programa_e_argumentos(&terminal).1, ["/C start \"\" cmd /K set \"PORTA=3000\" && start.cmd"]);
+        let so_o_terminal = cmd_do_terminal(pasta, None);
+        assert_eq!(variaveis(&so_o_terminal), []);
+        assert_eq!(programa_e_argumentos(&so_o_terminal).1, ["/C start \"\" cmd"]);
     }
 
     #[test]
