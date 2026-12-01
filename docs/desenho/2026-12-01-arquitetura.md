@@ -180,8 +180,8 @@ do Nginx passa pelo Caddy sozinho.
 
 ### Os ícones
 
-Do Lucide, que já está no vlauncher, pelo nome. Só esses entram no pacote, importados um a um, e a lista
-mora num lugar só (o canvas e a skill leem a mesma):
+Do Lucide, que já está no vlauncher, pelo nome. Só esses entram no pacote, importados um a um. A skill traz
+a mesma lista, e um teste confere que as duas não se separam:
 
 - Quem usa: `user`, `users`, `laptop`, `smartphone`, `monitor`
 - Borda e rede: `globe`, `cloud`, `lock`, `shield`, `gauge`, `network`, `route`
