@@ -1,5 +1,5 @@
-// Criar ou editar um app: a pasta (o launcher lê o projeto e sugere as variações), nome, grupo,
-// foto e as variações (o comando, o endereço fixo, as variáveis de ambiente e onde rodar).
+// Criar ou editar um app: a pasta (o launcher lê o projeto e sugere as variações), nome, grupo (ou
+// sem grupo), foto e as variações (o comando, o endereço fixo, as variáveis de ambiente e onde rodar).
 
 import { ChevronDown, FolderOpen, Plus, Star, Trash2 } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
@@ -9,6 +9,7 @@ import { acharApp, useConfig } from '../lib/config'
 import { descartarDoApp } from '../lib/execucoes'
 import { novoId } from '../lib/ids'
 import { descreverProjeto, escolherSugestoes, variacaoDe } from '../lib/projetos'
+import { gruposComNome, NOME_SEM_GRUPO, SEM_GRUPO } from '../lib/semGrupo'
 import { caminhoWindows, escreverEnv, lerEnv, nomeDaPasta } from '../lib/texto'
 import type { Projeto, Sugestao, Variacao } from '../lib/tipos'
 import { useUi } from '../lib/ui'
@@ -17,6 +18,7 @@ import { Dialogo } from './Dialogo'
 
 interface Props {
   id?: string
+  /** No app novo: o grupo em que ele entra. Sem ele (ou com o SEM_GRUPO), o app fica solto, fora de grupo. */
   grupoId?: string
   /** No app novo: onde o seletor de pasta começa (a pasta do grupo). */
   pasta?: string
@@ -30,7 +32,7 @@ export function DialogoApp({ id, grupoId: grupoInicial, pasta: pastaDoGrupo }: P
   const { criarApp, editarApp, moverApp, removerApp } = useConfig.getState()
   const { abrirDialogo, abrirApp } = useUi.getState()
 
-  const [grupoId, setGrupoId] = useState(achado?.grupo.id ?? grupoInicial ?? grupos[0]?.id ?? '')
+  const [grupoId, setGrupoId] = useState(achado?.grupo.id ?? grupoInicial ?? SEM_GRUPO)
   const [pasta, setPasta] = useState(app?.pasta ?? '')
   const [nome, setNome] = useState(app?.nome ?? '')
   const [descricao, setDescricao] = useState(app?.descricao ?? '')
@@ -177,7 +179,8 @@ export function DialogoApp({ id, grupoId: grupoInicial, pasta: pastaDoGrupo }: P
           <label className="block">
             <span className="rotulo">Grupo</span>
             <select className="campo" value={grupoId} onChange={(e) => setGrupoId(e.target.value)}>
-              {grupos.map((g) => (
+              <option value={SEM_GRUPO}>{NOME_SEM_GRUPO}</option>
+              {gruposComNome(grupos).map((g) => (
                 <option key={g.id} value={g.id}>
                   {g.nome}
                 </option>

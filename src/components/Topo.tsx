@@ -1,10 +1,12 @@
 // O topo: a marca, a busca, o que está rodando agora (o monitor e o parar todas), recolher os grupos,
-// o tema e o grupo novo. Fica preso no alto: os botões de tudo-de-uma-vez estão sempre a um clique.
+// o tema, o app novo (sem grupo) e o grupo novo. Fica preso no alto: os botões de tudo-de-uma-vez estão
+// sempre a um clique.
 
-import { ChevronsDownUp, ChevronsUpDown, FolderPlus, Moon, Search, Square, Sun } from 'lucide-react'
+import { ChevronsDownUp, ChevronsUpDown, FolderPlus, Moon, Plus, Search, Square, Sun } from 'lucide-react'
 import { useConfig } from '../lib/config'
 import { estaAtiva, useExecucoes } from '../lib/execucoes'
 import { useMonitor } from '../lib/monitor'
+import { gruposComNome, SEM_GRUPO } from '../lib/semGrupo'
 import { formatarCpu, formatarMemoria } from '../lib/texto'
 import { useUi } from '../lib/ui'
 import { AjusteDoVidro } from './AjusteDoVidro'
@@ -48,6 +50,9 @@ export function Topo() {
             {tema === 'escuro' ? <Sun className="size-[1.1rem]" /> : <Moon className="size-[1.1rem]" />}
           </button>
           <AjusteDoVidro />
+          <button className="botao-2 pequeno" onClick={() => abrirDialogo({ tipo: 'app', grupoId: SEM_GRUPO })} title="Novo app, sem grupo">
+            <Plus className="size-3.5" /> App
+          </button>
           <button className="botao-2 pequeno" onClick={() => abrirDialogo({ tipo: 'grupo' })}>
             <FolderPlus className="size-3.5" /> Grupo
           </button>
@@ -59,8 +64,10 @@ export function Topo() {
 
 /** Recolhe os apps de todos os grupos; com todos já recolhidos, mostra todos de novo. */
 function RecolherTodos() {
-  const grupos = useConfig((s) => s.config.grupos)
+  const todos = useConfig((s) => s.config.grupos)
   const recolherTodos = useConfig((s) => s.recolherTodos)
+  // Os apps sem grupo não se recolhem: não contam.
+  const grupos = gruposComNome(todos)
   if (grupos.length === 0) return null
 
   const todosRecolhidos = grupos.every((g) => g.recolhido)

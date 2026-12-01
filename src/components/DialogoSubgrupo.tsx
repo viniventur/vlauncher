@@ -6,6 +6,7 @@ import { ArrowDown, ArrowUp, LayoutGrid, Plus, Trash2, X } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { api } from '../lib/api'
 import { useConfig } from '../lib/config'
+import { ehSemGrupo, gruposComNome, NOME_SEM_GRUPO, SEM_GRUPO } from '../lib/semGrupo'
 import { acharSubgrupo, subgruposValidos, sugestoesDeSubgrupos } from '../lib/subgrupos'
 import type { App } from '../lib/tipos'
 import { useUi } from '../lib/ui'
@@ -42,6 +43,9 @@ export function DialogoSubgrupo({ id, grupoId }: Props) {
   const sugestoes = useMemo(() => (grupo && !achado ? sugestoesDeSubgrupos(grupo) : []), [grupo, achado])
 
   if (!grupo) return null
+  // Os apps soltos também se juntam num subgrupo (arrastando um sobre o outro): aí não há grupo a nomear.
+  const semGrupo = ehSemGrupo(grupo)
+  const comNome = gruposComNome(config.grupos)
   const fechar = () => abrirDialogo(null)
   const valido = nome.trim() && escolhidos.length >= 2
 
@@ -61,7 +65,8 @@ export function DialogoSubgrupo({ id, grupoId }: Props) {
 
   const desfazer = async () => {
     if (!achado) return
-    const aviso = `O subgrupo ${achado.subgrupo.nome} se desfaz, e os apps dele voltam soltos para o grupo ${grupo.nome}.`
+    const paraOnde = semGrupo ? 'ficam soltos, sem grupo' : `voltam soltos para o grupo ${grupo.nome}`
+    const aviso = `O subgrupo ${achado.subgrupo.nome} se desfaz, e os apps dele ${paraOnde}.`
     if (await api.confirmar(aviso, 'Desfazer o subgrupo', 'Desfazer')) {
       desfazerSubgrupo(achado.subgrupo.id)
       abrirSubgrupo(null)
@@ -79,7 +84,7 @@ export function DialogoSubgrupo({ id, grupoId }: Props) {
   return (
     <Dialogo
       titulo={achado ? 'Editar o subgrupo' : 'Novo subgrupo'}
-      subtitulo={`Os apps de ${grupo.nome} que formam um sistema (o front e a API, por exemplo). Na galeria, eles ficam juntos, como numa pasta; cada um segue com a sua worktree.`}
+      subtitulo={`Os apps ${semGrupo ? 'sem grupo' : `de ${grupo.nome}`} que formam um sistema (o front e a API, por exemplo). Na galeria, eles ficam juntos, como numa pasta; cada um segue com a sua worktree.`}
       aoFechar={fechar}
       aoEnviar={salvar}
       largura="38rem"
@@ -187,11 +192,12 @@ export function DialogoSubgrupo({ id, grupoId }: Props) {
           )}
         </div>
 
-        {achado && config.grupos.length > 1 && (
+        {achado && comNome.length > 0 && (
           <label className="block">
             <span className="rotulo">Grupo</span>
             <select className="campo" value={destino} onChange={(e) => setDestino(e.target.value)}>
-              {config.grupos.map((g) => (
+              <option value={SEM_GRUPO}>{NOME_SEM_GRUPO}</option>
+              {comNome.map((g) => (
                 <option key={g.id} value={g.id}>
                   {g.nome}
                 </option>

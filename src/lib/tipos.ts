@@ -86,6 +86,10 @@ export interface Config {
   desfoque?: boolean
   /** As contas do Claude Code (src/lib/claude.ts). Sem nenhuma, vale só o `claude`. */
   contasClaude?: ContaClaude[]
+  /**
+   * Os grupos, na ordem da galeria. O de id "sem-grupo" (o primeiro, e só enquanto tem app) guarda os
+   * apps fora de grupo, que aparecem soltos no alto da galeria, sem cabeçalho (src/lib/semGrupo.ts).
+   */
   grupos: Grupo[]
 }
 

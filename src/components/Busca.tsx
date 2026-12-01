@@ -10,6 +10,7 @@ import { api } from '../lib/api'
 import { avisarErro } from '../lib/avisos'
 import { useConfig } from '../lib/config'
 import { estaAtiva, localDoApp, pararSubgrupo, rodarSubgrupo, useExecucoes, variacaoPadrao } from '../lib/execucoes'
+import { gruposComNome } from '../lib/semGrupo'
 import { appsDoSubgrupo, subgruposValidos, variacaoNoSubgrupo } from '../lib/subgrupos'
 import { combina, urlCurta } from '../lib/texto'
 import { useUi } from '../lib/ui'
@@ -54,15 +55,17 @@ export function Busca() {
             },
           ]
         : []
-    const todosRecolhidos = grupos.length > 0 && grupos.every((g) => g.recolhido)
+    // Os apps sem grupo não se recolhem: só contam os grupos com nome.
+    const comNome = gruposComNome(grupos)
+    const todosRecolhidos = comNome.length > 0 && comNome.every((g) => g.recolhido)
     const recolher: Item[] =
-      grupos.length > 0
+      comNome.length > 0
         ? [
             {
               chave: 'recolher-todos',
               icone: todosRecolhidos ? <ChevronsUpDown /> : <ChevronsDownUp />,
               titulo: todosRecolhidos ? 'Mostrar todos os grupos' : 'Recolher todos os grupos',
-              detalhe: `${grupos.length} ${grupos.length === 1 ? 'grupo' : 'grupos'}`,
+              detalhe: `${comNome.length} ${comNome.length === 1 ? 'grupo' : 'grupos'}`,
               busca: ['recolher', 'colapsar', 'mostrar', 'expandir', 'todos', 'grupos'],
               acao: () => useConfig.getState().recolherTodos(!todosRecolhidos),
             },

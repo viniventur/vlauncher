@@ -1,5 +1,6 @@
 // Um grupo, como um capítulo da galeria do site: a linha fina em cima, a foto, o nome e quantos
 // apps tem; embaixo, as pranchas dos apps e dos subgrupos (no lugar do primeiro app de cada um).
+// Os apps sem grupo são só as pranchas, sem o cabeçalho (Soltos).
 
 import { useDroppable } from '@dnd-kit/core'
 import { rectSortingStrategy, SortableContext, useSortable } from '@dnd-kit/sortable'
@@ -10,6 +11,7 @@ import { api } from '../lib/api'
 import { avisarErro } from '../lib/avisos'
 import { useConfig } from '../lib/config'
 import { descartarDoApp } from '../lib/execucoes'
+import { ehSemGrupo } from '../lib/semGrupo'
 import { idDoItem, itensDaGrade, sugestoesDeSubgrupos } from '../lib/subgrupos'
 import type { App, Grupo } from '../lib/tipos'
 import { useUi } from '../lib/ui'
@@ -44,15 +46,28 @@ export function Capitulo({ grupo, apps, soCabecalho }: Props) {
   )
 }
 
+/**
+ * Os apps sem grupo (src/lib/semGrupo.ts): as pranchas soltas no alto da galeria, sem cabeçalho. Não dá
+ * para recolher, reordenar entre os grupos nem remover: some quando o último app sai.
+ */
+export function Soltos({ grupo, apps }: { grupo: Grupo; apps: App[] }) {
+  return (
+    <section aria-label="Apps sem grupo">
+      <Pranchas grupo={grupo} apps={apps} />
+    </section>
+  )
+}
+
 function Pranchas({ grupo, apps }: { grupo: Grupo; apps: App[] }) {
   const { setNodeRef, isOver } = useDroppable({ id: `soltar:${grupo.id}`, data: { tipo: 'grupo-apps', grupoId: grupo.id } })
   const abrirDialogo = useUi((s) => s.abrirDialogo)
   const itens = useMemo(() => itensDaGrade({ apps, subgrupos: grupo.subgrupos }), [apps, grupo.subgrupos])
+  const semGrupo = ehSemGrupo(grupo)
   return (
     <SortableContext items={itens.map(idDoItem)} strategy={rectSortingStrategy}>
       <div
         ref={setNodeRef}
-        className="grid grid-cols-[repeat(auto-fill,minmax(14rem,1fr))] gap-x-7 gap-y-9 pt-6 pb-4"
+        className={`grid grid-cols-[repeat(auto-fill,minmax(14rem,1fr))] gap-x-7 gap-y-9 pb-4 ${semGrupo ? '' : 'pt-6'}`}
       >
         {itens.map((item) =>
           item.tipo === 'app' ? (
@@ -61,13 +76,14 @@ function Pranchas({ grupo, apps }: { grupo: Grupo; apps: App[] }) {
             <PranchaSubgrupo key={item.subgrupo.id} subgrupo={item.subgrupo} apps={item.apps} grupoId={grupo.id} />
           ),
         )}
+        {/* Vazio: o grupo novo, ou os soltos enquanto o último deles é arrastado para um grupo. */}
         {apps.length === 0 && (
           <button
             onClick={() => abrirDialogo({ tipo: 'app', grupoId: grupo.id, pasta: grupo.pasta })}
             className={`grid aspect-[16/10] place-items-center rounded-md border border-dashed text-apoio text-texto-3 transition-colors hover:border-texto-3 hover:text-texto-2 ${isOver ? 'border-destaque' : 'border-linha'}`}
           >
             <span className="flex items-center gap-2">
-              <Plus className="size-4" /> Adicionar o primeiro app
+              <Plus className="size-4" /> {semGrupo ? 'App sem grupo' : 'Adicionar o primeiro app'}
             </span>
           </button>
         )}

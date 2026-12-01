@@ -2,6 +2,8 @@
 // outra posição ou para outro grupo (até para um grupo recolhido, soltando no cabeçalho); arraste um
 // subgrupo para outra posição no mesmo grupo (ele leva os apps juntos). Como no iPhone, um app parado
 // por um instante no meio de outro junta os dois num subgrupo (ou entra no subgrupo de baixo).
+// Os apps sem grupo ficam soltos no alto, antes dos grupos, e arrastam do mesmo jeito: para dentro de
+// um grupo, ou de um grupo para lá (sem nenhum app solto ainda, uma faixa no alto recebe o primeiro).
 
 import {
   closestCenter,
@@ -12,6 +14,7 @@ import {
   MeasuringStrategy,
   PointerSensor,
   pointerWithin,
+  useDroppable,
   useSensor,
   useSensors,
   type CollisionDetection,
@@ -23,10 +26,11 @@ import { arrayMove, SortableContext, sortableKeyboardCoordinates, verticalListSo
 import { useMemo, useRef, useState } from 'react'
 import { zonaNaPrancha } from '../lib/arrasto'
 import { acharApp, useConfig } from '../lib/config'
+import { gruposComNome, grupoSemGrupo, SEM_GRUPO } from '../lib/semGrupo'
 import { acharSubgrupo, appsDoSubgrupo, idDoItem, itensDaGrade, ordemDosApps } from '../lib/subgrupos'
 import type { App } from '../lib/tipos'
 import { useUi } from '../lib/ui'
-import { CabecalhoSobreposto, Capitulo } from './Capitulo'
+import { CabecalhoSobreposto, Capitulo, Soltos } from './Capitulo'
 import { PranchaVisual } from './Prancha'
 import { PranchaSubgrupoVisual } from './PranchaSubgrupo'
 
@@ -58,11 +62,17 @@ export function Galeria() {
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
   )
 
+  const soltos = grupoSemGrupo(config.grupos)
+  const comNome = useMemo(() => gruposComNome(config.grupos), [config.grupos])
+
+  // O lugar dos apps soltos está sempre na ordem, mesmo vazio: é para onde vai o app solto na faixa do alto.
   const ordemAtual: Ordem = useMemo(
-    () => ordem ?? Object.fromEntries(config.grupos.map((g) => [g.id, g.apps.map((a) => a.id)])),
+    () => ordem ?? { [SEM_GRUPO]: [], ...Object.fromEntries(config.grupos.map((g) => [g.id, g.apps.map((a) => a.id)])) },
     [ordem, config.grupos],
   )
   const appsPorId = useMemo(() => new Map(config.grupos.flatMap((g) => g.apps.map((a) => [a.id, a] as const))), [config.grupos])
+  /** Os apps de um grupo (ou os soltos), na ordem do arrasto. */
+  const appsDe = (grupoId: string) => (ordemAtual[grupoId] ?? []).map((id) => appsPorId.get(id)).filter((a): a is App => Boolean(a))
 
   const grupoDoApp = (id: string) => Object.keys(ordemAtual).find((g) => ordemAtual[g]!.includes(id))
   // O grupo de um alvo da grade: o do app, ou o que o subgrupo traz nos dados.
@@ -74,10 +84,7 @@ export function Galeria() {
   }
   // A grade de um grupo na ordem do arrasto: os ids dos itens (apps soltos e subgrupos), como no Capitulo.
   const gradeDoGrupo = (grupoId: string) => {
-    const comOrdem = {
-      apps: (ordemAtual[grupoId] ?? []).map((x) => appsPorId.get(x)).filter((a): a is App => Boolean(a)),
-      subgrupos: config.grupos.find((g) => g.id === grupoId)?.subgrupos,
-    }
+    const comOrdem = { apps: appsDe(grupoId), subgrupos: config.grupos.find((g) => g.id === grupoId)?.subgrupos }
     return { comOrdem, itens: itensDaGrade(comOrdem).map(idDoItem) }
   }
 
@@ -179,7 +186,7 @@ export function Galeria() {
     }
     if (arrasto?.tipo === 'grupo') {
       if (over && active.id !== over.id) {
-        const ids = config.grupos.map((g) => g.id)
+        const ids = comNome.map((g) => g.id)
         ordenarGrupos(arrayMove(ids, ids.indexOf(String(active.id)), ids.indexOf(String(over.id))))
       }
     } else if (arrasto?.tipo === 'app' || arrasto?.tipo === 'subgrupo') {
@@ -222,18 +229,15 @@ export function Galeria() {
       onDragEnd={fim}
       onDragCancel={cancelar}
     >
-      <SortableContext items={config.grupos.map((g) => g.id)} strategy={verticalListSortingStrategy}>
-        <div className="flex flex-col gap-10">
-          {config.grupos.map((grupo) => (
-            <Capitulo
-              key={grupo.id}
-              grupo={grupo}
-              apps={(ordemAtual[grupo.id] ?? []).map((id) => appsPorId.get(id)).filter((a): a is App => Boolean(a))}
-              soCabecalho={arrasto?.tipo === 'grupo'}
-            />
+      <div className="relative flex flex-col gap-10">
+        {/* Arrastando um grupo, os apps soltos somem com os dos grupos, para a ordem caber na tela. */}
+        {soltos ? arrasto?.tipo !== 'grupo' && <Soltos grupo={soltos} apps={appsDe(SEM_GRUPO)} /> : arrasto?.tipo === 'app' && <FaixaSemGrupo />}
+        <SortableContext items={comNome.map((g) => g.id)} strategy={verticalListSortingStrategy}>
+          {comNome.map((grupo) => (
+            <Capitulo key={grupo.id} grupo={grupo} apps={appsDe(grupo.id)} soCabecalho={arrasto?.tipo === 'grupo'} />
           ))}
-        </div>
-      </SortableContext>
+        </SortableContext>
+      </div>
 
       <DragOverlay dropAnimation={{ duration: 220, easing: 'cubic-bezier(0.25, 1, 0.5, 1)' }}>
         {appArrastado && <PranchaVisual app={appArrastado} sobreposta juntando={juntando} />}
@@ -247,5 +251,21 @@ export function Galeria() {
         )}
       </DragOverlay>
     </DndContext>
+  )
+}
+
+/**
+ * Arrastando um app sem haver nenhum solto: a faixa onde soltá-lo o deixa sem grupo. Fica na margem de
+ * cima da galeria, fora do fluxo, para nada mudar de lugar quando o arrasto começa.
+ */
+function FaixaSemGrupo() {
+  const { setNodeRef, isOver } = useDroppable({ id: `soltar:${SEM_GRUPO}`, data: { tipo: 'grupo-apps', grupoId: SEM_GRUPO } })
+  return (
+    <div
+      ref={setNodeRef}
+      className={`aparece absolute inset-x-0 bottom-full mb-1.5 grid h-7 place-items-center rounded-md border border-dashed text-legenda transition-colors ${isOver ? 'border-destaque text-texto' : 'border-linha text-texto-3'}`}
+    >
+      Solte aqui para deixar sem grupo
+    </div>
   )
 }

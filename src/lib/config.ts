@@ -5,10 +5,17 @@ import { create } from 'zustand'
 import { api } from './api'
 import { novoId } from './ids'
 import { todosOsApps } from './apps'
+import { arrumar, comSemGrupo, ehSemGrupo, ordenar } from './semGrupo'
 import { aApiPrimeiro, acharSubgrupo, nomeAoJuntar, normalizar, ordemAoJuntar } from './subgrupos'
 import type { App, Config, ContaClaude, Grupo, Subgrupo, Tema } from './tipos'
 
 const VAZIA: Config = { versao: 1, tema: 'escuro', grupos: [] }
+
+/** A config com o grupo dos apps soltos na frente, e sem ele se ficou vazio (semGrupo.ts). */
+function arrumada(config: Config): Config {
+  const grupos = arrumar(config.grupos)
+  return grupos === config.grupos ? config : { ...config, grupos }
+}
 
 interface EstadoConfig {
   pronto: boolean
@@ -24,8 +31,9 @@ interface EstadoConfig {
   editarGrupo(id: string, dados: Partial<Omit<Grupo, 'id' | 'apps'>>): void
   removerGrupo(id: string): void
   ordenarGrupos(ids: string[]): void
-  /** Recolhe (ou mostra) os apps de todos os grupos de uma vez. */
+  /** Recolhe (ou mostra) os apps de todos os grupos de uma vez. Os apps soltos, sem grupo, ficam à vista. */
   recolherTodos(recolhido: boolean): void
+  /** Com o SEM_GRUPO no lugar do grupo (aqui, no mover e no reorganizar), o app fica solto, fora de grupo. */
   criarApp(grupoId: string, dados: Omit<App, 'id'>): string
   editarApp(id: string, dados: Partial<Omit<App, 'id'>>): void
   moverApp(id: string, grupoId: string): void
@@ -63,7 +71,7 @@ function apagarImagem(nome?: string) {
 }
 
 export const useConfig = create<EstadoConfig>()((set, get) => {
-  const mudar = (f: (c: Config) => Config) => set({ config: f(get().config) })
+  const mudar = (f: (c: Config) => Config) => set({ config: arrumada(f(get().config)) })
   // Mexeu nos apps (removeu, moveu, reordenou): os subgrupos perdem o app que saiu do grupo e se
   // desfazem com menos de dois.
   const mudarApps = (f: (apps: App[], grupo: Grupo) => App[]) =>
@@ -87,7 +95,7 @@ export const useConfig = create<EstadoConfig>()((set, get) => {
       try {
         await api.caminhoDados()
         const salva = await api.carregarConfig()
-        set({ config: { ...VAZIA, ...salva }, pronto: true })
+        set({ config: arrumada({ ...VAZIA, ...salva }), pronto: true })
       } catch (e) {
         set({ erro: String(e), pronto: true })
       }
@@ -119,20 +127,17 @@ export const useConfig = create<EstadoConfig>()((set, get) => {
       mudar((c) => ({ ...c, grupos: c.grupos.filter((g) => g.id !== id) }))
     },
 
-    recolherTodos: (recolhido) => mudar((c) => ({ ...c, grupos: c.grupos.map((g) => ({ ...g, recolhido })) })),
+    recolherTodos: (recolhido) => mudar((c) => ({ ...c, grupos: c.grupos.map((g) => (ehSemGrupo(g) ? g : { ...g, recolhido })) })),
 
-    ordenarGrupos(ids) {
-      mudar((c) => ({
-        ...c,
-        grupos: ids.map((id) => c.grupos.find((g) => g.id === id)).filter((g): g is Grupo => Boolean(g)),
-      }))
-    },
+    ordenarGrupos: (ids) => mudar((c) => ({ ...c, grupos: ordenar(c.grupos, ids) })),
 
+    // Onde um app pode chegar (criar, mover, reorganizar), o grupo dos apps soltos existe durante a
+    // mudança: se continuar vazio, o `mudar` o tira de novo.
     criarApp(grupoId, dados) {
       const id = novoId()
       mudar((c) => ({
         ...c,
-        grupos: c.grupos.map((g) => (g.id === grupoId ? { ...g, apps: [...g.apps, { ...dados, id }] } : g)),
+        grupos: comSemGrupo(c.grupos).map((g) => (g.id === grupoId ? { ...g, apps: [...g.apps, { ...dados, id }] } : g)),
       }))
       return id
     },
@@ -148,7 +153,7 @@ export const useConfig = create<EstadoConfig>()((set, get) => {
       if (!achado || achado.grupo.id === grupoId) return
       mudar((c) => ({
         ...c,
-        grupos: c.grupos.map((g) => {
+        grupos: comSemGrupo(c.grupos).map((g) => {
           if (g.id === achado.grupo.id) return normalizar({ ...g, apps: g.apps.filter((a) => a.id !== id) })
           if (g.id === grupoId) return { ...g, apps: [...g.apps, achado.app] }
           return g
@@ -165,7 +170,7 @@ export const useConfig = create<EstadoConfig>()((set, get) => {
       const todos = new Map(get().config.grupos.flatMap((g) => g.apps.map((a) => [a.id, a] as const)))
       mudar((c) => ({
         ...c,
-        grupos: c.grupos.map((g) =>
+        grupos: comSemGrupo(c.grupos).map((g) =>
           normalizar({
             ...g,
             apps: (ordem[g.id] ?? g.apps.map((a) => a.id)).map((id) => todos.get(id)).filter((a): a is App => Boolean(a)),
@@ -206,7 +211,7 @@ export const useConfig = create<EstadoConfig>()((set, get) => {
       const levados = origem.apps.filter((a) => subgrupo.apps.includes(a.id))
       mudar((c) => ({
         ...c,
-        grupos: c.grupos.map((g) => {
+        grupos: comSemGrupo(c.grupos).map((g) => {
           if (g.id === origem.id) {
             return normalizar({ ...g, apps: g.apps.filter((a) => !subgrupo.apps.includes(a.id)), subgrupos: g.subgrupos?.filter((s) => s.id !== id) })
           }

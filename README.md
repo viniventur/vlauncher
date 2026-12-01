@@ -90,6 +90,11 @@ porta 8080. O vlauncher põe tudo isso numa tela só.
 4. **Ponha fotos.** Arraste uma imagem do Explorer para a prancha do app, ou cole um print (`Ctrl+V`)
    no campo de foto.
 
+> [!TIP]
+> Um app que não é de grupo nenhum entra pelo **App**, no topo, e fica solto no alto da galeria, antes
+> dos grupos. Arraste um app para lá para tirá-lo do grupo, ou de lá para dentro de um grupo; no diálogo
+> do app, é o "Sem grupo" do campo Grupo.
+
 ## O que ele faz
 
 ### Roda cada app do jeito certo
@@ -393,8 +398,8 @@ src-tauri/src/
   vidro.rs       o acrylic do liquid glass com a janela sem foco
 src-tauri/instalador/  o gancho do instalador que tira o "Launcher" da 0.1.0
 src/
-  lib/           tipos, a ponte com o Rust (api.ts), os stores, os subgrupos (subgrupos.ts), o que o vl
-                 pede (canal.ts, apps.ts)
+  lib/           tipos, a ponte com o Rust (api.ts), os stores, os subgrupos (subgrupos.ts), os apps sem
+                 grupo (semGrupo.ts), o que o vl pede (canal.ts, apps.ts)
   components/    galeria, capítulo, prancha, subgrupo, painel, monitor, onde rodar, console, diálogos, busca
 claude-code/     a skill vlauncher, que o vl instalar-skill grava
 ```
