@@ -7,9 +7,18 @@ export type PedidoAoClaude =
 // Os caracteres que o shell leria como sintaxe (o Rust também limpa).
 const PROIBIDOS = /[;"&|<>^%]/g
 
-const limpar = (texto: string) => texto.replace(PROIBIDOS, ' ').replace(/\s+/g, ' ').trim()
+// Os problemas do conferir separam as frases com "; " e põem os ids entre aspas: o ";" entre frases vira vírgula, e
+// as aspas que somem não deixam um espaço antes da vírgula ou do ponto ("cita relatorios, que").
+const limpar = (texto: string) =>
+  texto
+    .replace(/;(?=\s)/g, ',')
+    .replace(PROIBIDOS, ' ')
+    .replace(/\s+/g, ' ')
+    .replace(/ (?=,|\.(?:\s|$))/g, '')
+    .trim()
 
-function listaComE(itens: string[]): string {
+/** "a, b e c": a lista do jeito que se fala. */
+export function listaComE(itens: string[]): string {
   if (itens.length <= 1) return itens.join('')
   return `${itens.slice(0, -1).join(', ')} e ${itens[itens.length - 1]}`
 }

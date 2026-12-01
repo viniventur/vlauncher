@@ -255,6 +255,12 @@
   color: var(--texto-2);
 }
 
+/* A faixa de avisos, embaixo do cabeçalho: um véu de tinta bem leve, como o do quadro, sem o ciano (que fica para o
+   que roda e para o fluxo). */
+.faixa-do-mapa {
+  background-color: color-mix(in oklch, var(--texto) 3.5%, transparent);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .seta-traco.tracejada,
   .seta-pontinhos {

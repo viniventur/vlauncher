@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { lerMapa } from './conferir'
 import { desenhar, type EntradaDoDesenho } from './desenho'
-import { MAPA_DA_API, MAPA_DA_LOJA } from './exemplos'
+import { MAPA_DA_API, MAPA_DA_LOJA, MAPA_DO_PAINEL } from './exemplos'
 
 // Os mapas do modo de exemplo (src/lib/exemplo.ts) abrem limpos: o canvas de mentira começa sem aviso.
 const entradas: EntradaDoDesenho[] = [
@@ -28,5 +28,19 @@ describe('os mapas de exemplo', () => {
       'a2:postgres',
       'a1:navegador',
     ])
+  })
+})
+
+describe('o mapa de exemplo com problemas', () => {
+  it('o do painel-admin tem uma ligação para um componente que não existe e um ícone fora da lista', () => {
+    const { mapa, problemas } = lerMapa(JSON.stringify(MAPA_DO_PAINEL))
+    expect(problemas).toEqual([
+      { tipo: 'aviso', texto: 'O componente "painel" usa o ícone "layout-dashboard", que não está na lista; vai para a caixa' },
+      { tipo: 'erro', texto: 'A ligação de "api" para "relatorios" cita "relatorios", que não existe; ela ficou de fora' },
+    ])
+    // O resto abre e desenha sem outro aviso.
+    expect(mapa?.ligacoes).toHaveLength(3)
+    const entrada: EntradaDoDesenho = { appId: 'a3', nome: 'painel-admin', local: 'pasta principal', repositorio: 'painel-admin', mapa }
+    expect(desenhar([entrada], { quadros: false }).problemas).toEqual([])
   })
 })

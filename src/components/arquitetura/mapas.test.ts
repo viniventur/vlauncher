@@ -7,10 +7,11 @@ import {
   aplicarLeitura,
   appDoRepositorio,
   conhecidoDe,
+  dataDoMapa,
   entradasDoDesenho,
   falhaNaLeitura,
   lugarNoMapa,
-  problemasDosMapas,
+  problemasDoApp,
   situacaoDoApp,
   type MapaDoApp,
 } from './mapas'
@@ -128,13 +129,48 @@ describe('de onde vem cada mapa', () => {
   })
 })
 
-describe('os problemas', () => {
-  it('juntam os do arquivo e os do desenho; no subgrupo, com o nome do app', () => {
+describe('os problemas de um app', () => {
+  it('juntam os do arquivo e os do desenho, sem o nome do app na frente', () => {
     const comAviso = lido(mapa({ componentes: [{ id: 'web', nome: 'Web', icone: 'foguete' }] }), 1000)
     const mapas = { f1: aplicarLeitura(CARREGANDO, comAviso) }
     const desenho = desenhar(entradasDoDesenho([front], { tipo: 'app', id: 'f1' }, mapas), { quadros: false })
-    const textos = (juntar: boolean) => problemasDosMapas([front], mapas, desenho, juntar).map((p) => p.texto)
-    expect(textos(false)).toEqual(['O componente "web" usa o ícone "foguete", que não está na lista; vai para a caixa'])
-    expect(textos(true)).toEqual(['Vitrine: O componente "web" usa o ícone "foguete", que não está na lista; vai para a caixa'])
+    expect(problemasDoApp(front, mapas.f1, desenho, false).map((p) => p.texto)).toEqual([
+      'O componente "web" usa o ícone "foguete", que não está na lista; vai para a caixa',
+    ])
+  })
+
+  it('no subgrupo, cada app fica com os problemas do desenho que levam o nome dele', () => {
+    const colidindo = mapa({ componentes: [{ id: 'a', nome: 'A', coluna: 0, linha: 0 }, { id: 'b', nome: 'B', coluna: 0, linha: 0 }] })
+    const mapas = { f1: aplicarLeitura(CARREGANDO, lido(mapa(), 1000)), b1: aplicarLeitura(CARREGANDO, lido(colidindo, 1000)) }
+    const desenho = desenhar(entradasDoDesenho([front, api], { tipo: 'subgrupo', id: 's1' }, mapas), { quadros: true })
+    expect(desenho.problemas.map((p) => p.texto)).toEqual([expect.stringMatching(/^Cobranças: /)])
+    expect(problemasDoApp(front, mapas.f1, desenho, true)).toEqual([])
+    expect(problemasDoApp(api, mapas.b1, desenho, true).map((p) => p.texto)).toEqual([desenho.problemas[0]!.texto.slice('Cobranças: '.length)])
+  })
+
+  it('o erro do arquivo que não abre fica de fora (a faixa da leitura ou a página o mostram)', () => {
+    const bom = aplicarLeitura(CARREGANDO, lido(mapa(), 1000))
+    const quebrado = aplicarLeitura(bom, lido('{', 2000))
+    const desenho = desenhar(entradasDoDesenho([front], { tipo: 'app', id: 'f1' }, { f1: quebrado }), { quadros: false })
+    expect(problemasDoApp(front, quebrado, desenho, false)).toEqual([])
+  })
+})
+
+describe('a data do "atualizado há"', () => {
+  const situacao = { commit: 'a1b2c3d', data: 1_700_000_000, editando: false, mudaram: [] }
+
+  it('é a do último commit do mapa, em milissegundos', () => {
+    expect(dataDoMapa(1_800_000_000_000, situacao)).toBe(1_700_000_000_000)
+  })
+
+  it('é a de modificação com o arquivo sendo editado, sem commit, sem git ou antes de o git responder', () => {
+    expect(dataDoMapa(1_800_000_000_000, { ...situacao, editando: true })).toBe(1_800_000_000_000)
+    expect(dataDoMapa(1_800_000_000_000, { ...situacao, commit: null, data: null })).toBe(1_800_000_000_000)
+    expect(dataDoMapa(1_800_000_000_000, null)).toBe(1_800_000_000_000)
+    expect(dataDoMapa(1_800_000_000_000, undefined)).toBe(1_800_000_000_000)
+  })
+
+  it('sem arquivo, nenhuma', () => {
+    expect(dataDoMapa(null, situacao)).toBeNull()
   })
 })

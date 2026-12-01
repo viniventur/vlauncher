@@ -3,12 +3,14 @@
 // e o CSS dele. Clicar num cartão abre a gaveta dele à direita; o mouse sobre um cartão realça as setas dele; o que
 // está rodando acende (o useVivo). O menu Fluxos (ou o ▶ da gaveta) entra no modo fluxo (o useFluxo): a bolinha anda
 // pelas setas, o cartão do passo acende e a barra embaixo diz o passo. O Esc fecha o que está por cima: a gaveta, o
-// modo fluxo e, sem eles, o canvas.
+// modo fluxo e, sem eles, o canvas. O Claude Code gera, atualiza e corrige o mapa (o BotaoDoClaude, no estado vazio,
+// no cabeçalho, nos quadros e na faixa de avisos, que diz o que a leitura e o git sabem: a Faixa e o useSituacao).
 
 import '@xyflow/react/dist/base.css'
 import '../../styles/arquitetura.css'
 import { Network } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { api } from '../../lib/api'
 import { desenhar } from '../../lib/arquitetura/desenho'
 import { ARQUIVO_DO_MAPA } from '../../lib/arquitetura/formato'
 import { acharApp, useConfig } from '../../lib/config'
@@ -18,16 +20,20 @@ import { useUi, type AlvoDaArquitetura } from '../../lib/ui'
 import { Capa } from '../Capa'
 import { Mosaico } from '../Mosaico'
 import { BarraDoFluxo } from './BarraDoFluxo'
+import { BotaoDoArquivo } from './BotaoDoArquivo'
+import { BotaoDoClaude } from './BotaoDoClaude'
 import { Cabecalho } from './Cabecalho'
 import { setasDoCartao } from './cartoes'
-import { ContextoDoCanvas, type EstadoDoCanvas } from './contexto'
+import { ContextoDoCanvas, type AppNoCanvas, type EstadoDoCanvas } from './contexto'
+import { Faixa } from './Faixa'
 import { pausadoNoPasso } from './fluxo'
 import { Gaveta } from './Gaveta'
 import { Grafo, type FluxoNoGrafo } from './Grafo'
-import { CARREGANDO, appDoRepositorio, entradasDoDesenho, lugarNoMapa, situacaoDoApp, type Situacao } from './mapas'
+import { CARREGANDO, appDoRepositorio, dataDoMapa, entradasDoDesenho, lugarNoMapa, situacaoDoApp, type Situacao } from './mapas'
 import { MenuDosFluxos } from './MenuDosFluxos'
 import { useFluxo } from './useFluxo'
 import { useMapas } from './useMapas'
+import { useSituacao } from './useSituacao'
 import { useVivo } from './useVivo'
 
 export default function Canvas({ alvo }: { alvo: AlvoDaArquitetura }) {
@@ -74,6 +80,8 @@ function Conteudo({ alvo }: { alvo: AlvoDaArquitetura }) {
   const apps = aberto?.apps ?? SEM_APPS
   const pastas = useMemo(() => apps.map((app) => ({ appId: app.id, pasta: lugarNoMapa(app, alvo).pasta })), [apps, alvo])
   const mapas = useMapas(pastas)
+  // O git de cada mapa: ao abrir e quando a data do arquivo muda.
+  const situacoes = useSituacao(pastas.map((p) => ({ ...p, modificado: mapas[p.appId]?.modificado ?? null })))
   const desenho = useMemo(
     () =>
       desenhar(entradasDoDesenho(apps, alvo, mapas), {
@@ -83,6 +91,25 @@ function Conteudo({ alvo }: { alvo: AlvoDaArquitetura }) {
     [apps, alvo, mapas, config],
   )
   const vivo = useVivo(desenho, pastas)
+  // O caminho do vl, para o fim dos pedidos ao Claude Code: uma pergunta ao núcleo por canvas, na primeira vez.
+  const [caminhoDoVl] = useState(() => {
+    let pergunta: Promise<string | null> | undefined
+    return () =>
+      (pergunta ??= api.caminhoDoVl().catch((erro: unknown) => {
+        console.warn('o caminho do vl', erro)
+        return null
+      }))
+  })
+  const porApp = useMemo(
+    () =>
+      Object.fromEntries(
+        pastas.map(({ appId, pasta }): [string, AppNoCanvas] => [
+          appId,
+          { pasta, ausente: mapas[appId]?.leitura === 'ausente', mudaram: situacoes[appId]?.mudaram ?? [] },
+        ]),
+      ),
+    [pastas, mapas, situacoes],
+  )
   // O modo fluxo; o `?fluxo=&passo=` do modo de exemplo já abre nele, pausado.
   const [fluxoInicial] = useState(() => (alvo.fluxo ? pausadoNoPasso(alvo.fluxo.chave, alvo.fluxo.passo) : null))
   const modoFluxo = useFluxo(desenho, fluxoInicial, !algumDialogo)
@@ -107,8 +134,10 @@ function Conteudo({ alvo }: { alvo: AlvoDaArquitetura }) {
       escolher,
       passar,
       verFluxo: ver,
+      porApp,
+      caminhoDoVl,
     }),
-    [vivo, cartaoEscolhido, realcadas, destaque, ver],
+    [vivo, cartaoEscolhido, realcadas, destaque, ver, porApp, caminhoDoVl],
   )
 
   // O Esc fecha o que está por cima: a gaveta, o modo fluxo e, sem eles, o canvas. Com um diálogo ou a busca abertos,
@@ -153,29 +182,46 @@ function Conteudo({ alvo }: { alvo: AlvoDaArquitetura }) {
     )
   }
 
+  // Os apps na ordem dos quadros, da esquerda para a direita (quem aponta para o outro repositório vem antes): no
+  // cabeçalho e na faixa do subgrupo.
+  const naOrdem = aberto.tipo === 'app' ? apps : desenho.quadros.flatMap((q) => apps.find((a) => a.id === q.appId) ?? [])
   let situacao: Situacao
   let cabecalho: ReactNode
   if (aberto.tipo === 'app') {
     const { app } = aberto
     const mapa = mapas[app.id] ?? CARREGANDO
+    const { pasta, local } = lugarNoMapa(app, alvo)
     situacao = situacaoDoApp(mapa)
     cabecalho = (
       <Cabecalho
         capa={<Capa nome={app.nome} imagem={app.imagem} ajuste={app.ajuste} tamanho="pequena" className="aspect-[16/10] rounded-md" />}
         nome={app.nome}
-        local={lugarNoMapa(app, alvo).local}
+        local={local}
         linha={mapa.ultimaBoa?.resumo}
         arquivo={ARQUIVO_DO_MAPA}
-        modificado={mapa.modificado}
-        acoes={menu}
+        modificado={dataDoMapa(mapa.modificado, situacoes[app.id])}
+        acoes={
+          <>
+            {menu}
+            {mapa.ultimaBoa && (
+              <BotaoDoClaude
+                pasta={pasta}
+                pedido={{ tipo: 'atualizar', mudaram: situacoes[app.id]?.mudaram }}
+                rotulo="Atualizar com o Claude Code"
+                estilo="botao-2"
+                pequeno
+              />
+            )}
+            {/* O arquivo existe (mesmo quebrado ou grande demais): dá para abri-lo. */}
+            {(mapa.leitura === 'lido' || mapa.leitura === 'erro') && <BotaoDoArquivo pasta={pasta} />}
+          </>
+        }
       />
     )
   } else {
     // O subgrupo espera a primeira leitura de todos: os quadros não pulam de lugar enquanto chegam.
     situacao = apps.every((a) => mapas[a.id]) ? { tipo: 'desenho' } : { tipo: 'carregando' }
-    const datas = apps.flatMap((a) => mapas[a.id]?.modificado ?? [])
-    // Na ordem dos quadros, da esquerda para a direita (quem aponta para o outro repositório vem antes).
-    const naOrdem = desenho.quadros.flatMap((q) => apps.find((a) => a.id === q.appId) ?? [])
+    const datas = apps.flatMap((a) => dataDoMapa(mapas[a.id]?.modificado ?? null, situacoes[a.id]) ?? [])
     cabecalho = (
       <Cabecalho
         capa={<Mosaico apps={naOrdem} className="rounded-md" />}
@@ -191,9 +237,11 @@ function Conteudo({ alvo }: { alvo: AlvoDaArquitetura }) {
   const vazio = desenho.cartoes.length + desenho.quadros.length === 0
   // A pasta do app do cartão escolhido, a mesma da leitura: num quadro, a do app dele.
   const pastaDaGaveta = pastas.find((p) => p.appId === cartaoEscolhido?.appId)?.pasta
+  const naFaixa = naOrdem.map((app) => ({ app, pasta: lugarNoMapa(app, alvo).pasta, mapa: mapas[app.id], situacao: situacoes[app.id] }))
   return (
     <ContextoDoCanvas value={contexto}>
       {cabecalho}
+      <Faixa apps={naFaixa} desenho={desenho} juntar={aberto.tipo === 'subgrupo'} dockerFora={vivo.dockerFora} />
       {/* A gaveta fica ao lado do mapa, não por cima: os botões do canto continuam à vista. */}
       <div className="flex min-h-0 flex-1">
         <div className="relative min-w-0 flex-1">
@@ -224,6 +272,8 @@ function Corpo({ situacao, pasta, vazio, children }: { situacao: Situacao; pasta
         <Estado
           titulo="Este projeto ainda não tem o mapa da arquitetura."
           detalhe={`O mapa fica em ${ARQUIVO_DO_MAPA}, na pasta do app, e quem o desenha é o Claude Code, com a skill vlauncher-arquitetura. Assim que o arquivo aparecer, ele entra aqui.`}
+          acao={<BotaoDoClaude pasta={pasta} pedido={{ tipo: 'gerar' }} rotulo="Gerar com o Claude Code" estilo="botao" lado="esquerda" />}
+          nota={`O Claude lê o projeto e escreve o ${ARQUIVO_DO_MAPA}.`}
         />
       )
     case 'pastaSumiu':
@@ -231,7 +281,22 @@ function Corpo({ situacao, pasta, vazio, children }: { situacao: Situacao; pasta
     case 'erro':
       return <Estado titulo={situacao.mensagem} />
     case 'quebrado':
-      return <Estado titulo={`O arquivo tem um erro: ${minuscula(situacao.problema)}.`} detalhe="Assim que ele abrir de novo, o mapa aparece aqui." />
+      return (
+        <Estado
+          titulo={`O arquivo tem um erro: ${minuscula(situacao.problema)}.`}
+          detalhe="Assim que ele abrir de novo, o mapa aparece aqui."
+          acao={
+            <BotaoDoClaude
+              pasta={pasta}
+              // Sem versão boa, o arquivo não abriu: é um erro só (o JSON, ou o que não é um objeto).
+              pedido={{ tipo: 'corrigir', problemas: [situacao.problema] }}
+              rotulo="Corrigir com o Claude Code"
+              estilo="botao"
+              lado="esquerda"
+            />
+          }
+        />
+      )
     case 'desenho':
       if (vazio) {
         return <Estado titulo="O mapa ainda não tem nenhum componente." detalhe={`Os cartões vêm da lista "componentes" do ${ARQUIVO_DO_MAPA}.`} />
@@ -240,7 +305,8 @@ function Corpo({ situacao, pasta, vazio, children }: { situacao: Situacao; pasta
   }
 }
 
-function Estado({ titulo, detalhe }: { titulo: string; detalhe?: string }) {
+/** O lugar do desenho sem desenho: o porquê e, quando dá, o que fazer (o botão do Claude Code, com a nota embaixo). */
+function Estado({ titulo, detalhe, acao, nota }: { titulo: string; detalhe?: string; acao?: ReactNode; nota?: string }) {
   return (
     <div className="fundo-pontilhado absolute inset-0 grid place-items-center overflow-y-auto px-8 pb-[8vh]">
       <div className="grid max-w-[34rem] justify-items-start gap-5">
@@ -251,6 +317,12 @@ function Estado({ titulo, detalhe }: { titulo: string; detalhe?: string }) {
           <h3 className="text-subtitulo">{titulo}</h3>
           {detalhe && <p className="mt-2 text-texto-2">{detalhe}</p>}
         </div>
+        {acao && (
+          <div className="grid justify-items-start gap-2">
+            {acao}
+            {nota && <p className="text-legenda text-texto-3">{nota}</p>}
+          </div>
+        )}
       </div>
     </div>
   )

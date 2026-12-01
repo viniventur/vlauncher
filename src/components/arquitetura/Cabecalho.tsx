@@ -1,5 +1,5 @@
-// O cabeçalho do canvas: a capa (ou o mosaico do subgrupo), o nome e onde, o resumo e de quando é o arquivo. À
-// direita, as ações (o menu Fluxos) e o fechar.
+// O cabeçalho do canvas: a capa (ou o mosaico do subgrupo), o nome e onde, o resumo e de quando é o mapa. À
+// direita, as ações (o menu Fluxos e, no app sozinho, o Atualizar com o Claude Code e o abrir o arquivo) e o fechar.
 
 import { X } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
@@ -13,9 +13,9 @@ interface Props {
   /** O resumo do mapa, ou os apps do subgrupo. */
   linha?: string
   arquivo: string
-  /** A data do arquivo, em milissegundos. */
+  /** A data do mapa, em milissegundos: a do último commit dele ou, antes do commit, a do arquivo (o dataDoMapa). */
   modificado: number | null
-  /** O que vem antes do fechar: o menu Fluxos. */
+  /** O que vem antes do fechar: o menu Fluxos e os botões do mapa. */
   acoes?: ReactNode
 }
 

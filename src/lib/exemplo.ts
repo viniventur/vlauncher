@@ -2,7 +2,7 @@
 // do Vite. Não entra no app instalado (o api.ts só importa este arquivo fora do Tauri).
 
 import type { Api } from './api'
-import { MAPA_DA_API, MAPA_DA_LOJA } from './arquitetura/exemplos'
+import { MAPA_DA_API, MAPA_DA_LOJA, MAPA_DO_PAINEL } from './arquitetura/exemplos'
 import type { Mapa } from './arquitetura/formato'
 import type {
   Amostra,
@@ -17,6 +17,7 @@ import type {
   SituacaoDoMapa,
   Worktree,
 } from './tipos'
+import { nomeDaPasta } from './texto'
 import { useUi } from './ui'
 
 const ouvintes = {
@@ -239,11 +240,28 @@ Object.assign(window, {
   },
 })
 
-// A arquitetura de mentira: os mapas da loja-online e da api-pagamentos (./arquitetura/exemplos.ts), cada um
-// com uma data de modificação fixa. Os outros apps não têm mapa.
+// A arquitetura de mentira: os mapas da loja-online, da api-pagamentos e do painel-admin, este com problemas no
+// arquivo (./arquitetura/exemplos.ts), cada um com uma data de modificação fixa. Os outros apps não têm mapa.
 const MAPAS: Record<string, { mapa: Mapa; modificado: number }> = {
   'loja-online': { mapa: MAPA_DA_LOJA, modificado: Date.UTC(2026, 10, 29, 17, 42) },
   'api-pagamentos': { mapa: MAPA_DA_API, modificado: Date.UTC(2026, 10, 28, 13, 5) },
+  'painel-admin': { mapa: MAPA_DO_PAINEL, modificado: Date.UTC(2026, 10, 25, 10, 20) },
+}
+
+const parametro = (nome: string) => new URLSearchParams(window.location.search).get(nome)
+
+/** A pasta do app do `?quebrar=a1`, cujo mapa quebra depois da primeira leitura. */
+function quebrado(): string | null {
+  const app = configInicial.grupos.flatMap((g) => g.apps).find((a) => a.id === parametro('quebrar'))
+  return app ? nomeDaPasta(app.pasta) : null
+}
+
+/** O mapa no meio de uma edição: uma vírgula a menos, e o JSON não abre (com a linha e a coluna do erro). */
+function semUmaVirgula(texto: string): string {
+  const linhas = texto.split('\n')
+  const i = linhas.findIndex((linha, n) => n >= 20 && linha.endsWith(','))
+  if (i >= 0) linhas[i] = linhas[i]!.slice(0, -1)
+  return linhas.join('\n')
 }
 
 /** O app de exemplo da pasta: a principal dele ou uma worktree dentro dela. */
@@ -261,7 +279,9 @@ const CONTEINERES: Conteiner[] = [
  * O que o endereço pede, para conferir e capturar sem clicar: `?tema=claro` (ou `escuro`) e `?vidro` mudam a
  * aparência; `?arquitetura=app:a1` (ou `subgrupo:s1`) abre o canvas da arquitetura ao carregar, `&cartao=a2:api`
  * já com a gaveta daquele cartão aberta, e `&fluxo=a1:comprar&passo=3` já no modo fluxo, pausado no terceiro passo
- * (o número da barra; sem `passo`, no primeiro).
+ * (o número da barra; sem `passo`, no primeiro). Para a faixa de avisos: `&quebrar=a1` quebra o JSON do mapa daquele
+ * app depois da primeira leitura (o canvas fica com a última versão boa), e `&docker=fora` faz o Docker não
+ * responder.
  */
 function pedidosDoEndereco(config: Config): Config {
   const parametros = new URLSearchParams(window.location.search)
@@ -386,10 +406,18 @@ export const exemplo: Api = {
   },
 
   async lerMapa(pasta, conhecido): Promise<LeituraDoMapa> {
-    const doApp = MAPAS[appDaPasta(pasta) ?? '']
+    const nome = appDaPasta(pasta) ?? ''
+    const doApp = MAPAS[nome]
     if (!doApp) return { estado: 'ausente' }
+    const texto = JSON.stringify(doApp.mapa, null, 2)
+    // O `?quebrar=`: quem já tem uma versão (a primeira leitura é a boa) recebe o arquivo um minuto depois, quebrado.
+    if (conhecido !== null && nome === quebrado()) {
+      const modificado = doApp.modificado + 60_000
+      if (conhecido === modificado) return { estado: 'igual' }
+      return { estado: 'lido', texto: semUmaVirgula(texto), modificado }
+    }
     if (conhecido === doApp.modificado) return { estado: 'igual' }
-    return { estado: 'lido', texto: JSON.stringify(doApp.mapa, null, 2), modificado: doApp.modificado }
+    return { estado: 'lido', texto, modificado: doApp.modificado }
   },
   async situacaoDoMapa(pasta): Promise<SituacaoDoMapa | null> {
     const dia = 86400
@@ -398,14 +426,15 @@ export const exemplo: Api = {
     // A API mexeu no compose depois do mapa (o aviso de mapa velho); a loja está em dia.
     if (app === 'api-pagamentos') return { commit: 'a1b2c3d', data: agora - 3 * dia, editando: false, mudaram: ['docker-compose.yml'] }
     if (app === 'loja-online') return { commit: '5e6f7a8', data: agora - 2 * dia, editando: false, mudaram: [] }
+    if (app === 'painel-admin') return { commit: '9c0d1e2', data: agora - 6 * dia, editando: false, mudaram: [] }
     return null
   },
-  conteineres: async () => CONTEINERES.map((c) => ({ ...c })),
+  conteineres: async () => (parametro('docker') === 'fora' ? null : CONTEINERES.map((c) => ({ ...c }))),
   caminhoDoVl: async () => 'C:/Users/voce/AppData/Local/vlauncher/vl.exe',
 
   abrirUrl: async (url) => void window.open(url, '_blank'),
   abrirPasta: async () => undefined,
-  abrirVscode: async () => undefined,
+  abrirVscode: async (caminho) => console.info('[exemplo] VS Code em', caminho),
   abrirTerminal: async () => undefined,
   abrirClaude: async (pasta, comando, pedido) =>
     console.info('[exemplo] Claude Code:', comando, 'em', pasta, ...(pedido ? ['com o pedido:', pedido] : [])),

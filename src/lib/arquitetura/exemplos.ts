@@ -1,5 +1,6 @@
 // Os mapas de mentira do modo de exemplo (o `pnpm dev` no navegador, src/lib/exemplo.ts): o front da loja e
-// a API de pagamentos, os apps fictícios do subgrupo "loja". Ficam aqui, longe do window, para o teste.
+// a API de pagamentos, os apps fictícios do subgrupo "loja", e o painel de administração, com problemas no
+// arquivo (para a faixa de avisos). Ficam aqui, longe do window, para o teste.
 import type { Mapa } from './formato'
 
 // O front: a loja em React, entregue por uma CDN, que cobra pela API do outro repositório.
@@ -203,6 +204,52 @@ export const MAPA_DA_API: Mapa = {
         { em: 'redis', texto: 'O status recente fica no Redis por um minuto.' },
         { em: 'postgres', texto: 'Sem cache, a API lê no banco.' },
         { em: 'nginx', texto: 'A resposta volta para a loja.' },
+      ],
+    },
+  ],
+}
+
+// O painel de administração, com dois problemas para a faixa de avisos do canvas: a API exporta para um componente
+// que não existe (um erro: a seta fica de fora) e o painel usa um ícone fora da lista (um aviso: vai para a caixa).
+export const MAPA_DO_PAINEL: Mapa = {
+  versao: 1,
+  nome: 'Painel de administração',
+  resumo: 'Onde a equipe acompanha os pedidos e os clientes, com uma API própria lendo a réplica do banco.',
+  conferido: '2026-11-25',
+  zonas: [
+    { id: 'aparelho', nome: 'Na equipe', icone: 'users' },
+    { id: 'servidor', nome: 'No servidor', icone: 'server' },
+  ],
+  componentes: [
+    { id: 'navegador', nome: 'Navegador', papel: 'onde a equipe trabalha', icone: 'laptop', zona: 'aparelho', coluna: 0, linha: 0 },
+    {
+      id: 'painel',
+      nome: 'Painel em React',
+      papel: 'os pedidos, os clientes e os estornos',
+      icone: 'layout-dashboard',
+      zona: 'servidor',
+      coluna: 1,
+      linha: 0,
+      vivo: { porta: 8080 },
+    },
+    { id: 'api', nome: 'API do painel', papel: 'o login e as consultas', icone: 'server', zona: 'servidor', coluna: 2, linha: 0, vivo: { porta: 3001 } },
+    { id: 'replica', nome: 'Réplica do banco', papel: 'só leitura', icone: 'database', zona: 'servidor', coluna: 3, linha: 0 },
+  ],
+  ligacoes: [
+    { de: 'navegador', para: 'painel', rotulo: 'HTTPS' },
+    { de: 'painel', para: 'api', rotulo: '/api' },
+    { de: 'api', para: 'replica' },
+    { de: 'api', para: 'relatorios', rotulo: 'exporta' },
+  ],
+  fluxos: [
+    {
+      id: 'entrar',
+      nome: 'Entrar no painel',
+      passos: [
+        { em: 'navegador', texto: 'Alguém da equipe abre o painel.' },
+        { em: 'painel', texto: 'O painel pede o login à API.' },
+        { em: 'api', texto: 'A API confere a senha e o papel de quem entra.' },
+        { em: 'replica', texto: 'Os pedidos do dia vêm da réplica, sem pesar no banco principal.' },
       ],
     },
   ],

@@ -47,4 +47,19 @@ describe('textoDoPedido', () => {
     expect(a).not.toMatch(PROIBIDOS)
     expect(a).toContain('a b c.yml')
   })
+  it('os problemas do conferir ficam legíveis: o "; " vira vírgula, e as aspas não deixam espaço antes dela', () => {
+    expect(
+      textoDoPedido(
+        { tipo: 'corrigir', problemas: ['A ligação de "api" para "relatorios" cita "relatorios", que não existe; ela ficou de fora'] },
+        null,
+      ),
+    ).toBe(
+      'O docs/arquitetura.json tem estes problemas: A ligação de api para relatorios cita relatorios, que não existe, ela ficou de fora. Corrija seguindo a skill vlauncher-arquitetura.',
+    )
+    expect(textoDoPedido({ tipo: 'corrigir', problemas: ['O componente "web" está repetido; vale o primeiro'] }, null)).toContain(
+      'O componente web está repetido, vale o primeiro.',
+    )
+    // O ponto do começo de um nome de arquivo fica com o espaço antes dele.
+    expect(textoDoPedido({ tipo: 'atualizar', mudaram: ['.env.example'] }, null)).toContain('mudaram: .env.example.')
+  })
 })

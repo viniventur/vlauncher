@@ -7,7 +7,7 @@ import { lerMapa, type Conferido } from '../../lib/arquitetura/conferir'
 import type { Desenho, EntradaDoDesenho } from '../../lib/arquitetura/desenho'
 import type { Mapa, Problema } from '../../lib/arquitetura/formato'
 import { nomeDaPasta } from '../../lib/texto'
-import type { App, Config, LeituraDoMapa } from '../../lib/tipos'
+import type { App, Config, LeituraDoMapa, SituacaoDoMapa } from '../../lib/tipos'
 import type { AlvoDaArquitetura } from '../../lib/ui'
 
 export interface MapaDoApp {
@@ -100,10 +100,25 @@ export function situacaoDoApp(mapa: MapaDoApp): Situacao {
   }
 }
 
-/** Os problemas do mapa aberto: os do arquivo de cada app (com o nome dele na frente, no subgrupo) e os do desenho. */
-export function problemasDosMapas(apps: App[], mapas: Record<string, MapaDoApp>, desenho: Desenho, juntar: boolean): Problema[] {
-  const doArquivo = apps.flatMap((app) =>
-    (mapas[app.id]?.conferido?.problemas ?? []).map((p) => (juntar ? { ...p, texto: `${app.nome}: ${p.texto}` } : p)),
-  )
-  return [...doArquivo, ...desenho.problemas]
+/**
+ * Os problemas do mapa de um app, sem o nome dele na frente: os do arquivo e os do desenho (no mapa juntado, os que
+ * levam o nome dele). O erro do arquivo que não abre fica de fora: quem o mostra é a faixa da leitura, ou a página.
+ */
+export function problemasDoApp(app: App, mapa: MapaDoApp | undefined, desenho: Desenho, juntar: boolean): Problema[] {
+  const conferido = mapa?.conferido
+  const doArquivo = conferido?.mapa ? conferido.problemas : []
+  if (!juntar) return [...doArquivo, ...desenho.problemas]
+  const prefixo = `${app.nome}: `
+  const doDesenho = desenho.problemas.flatMap((p) => (p.texto.startsWith(prefixo) ? [{ ...p, texto: p.texto.slice(prefixo.length) }] : []))
+  return [...doArquivo, ...doDesenho]
+}
+
+/**
+ * A data do "atualizado há", em milissegundos: a do último commit do mapa, quando há um e o arquivo não está sendo
+ * editado; senão (antes do commit, sem git, ou antes de o git responder), a de modificação. Sem arquivo, nenhuma.
+ */
+export function dataDoMapa(modificado: number | null, situacao: SituacaoDoMapa | null | undefined): number | null {
+  if (modificado === null) return null
+  if (situacao && situacao.commit !== null && situacao.data !== null && !situacao.editando) return situacao.data * 1000
+  return modificado
 }
