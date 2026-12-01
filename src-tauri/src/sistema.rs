@@ -1,8 +1,9 @@
 //! O que o launcher pede ao Windows: rodar um programa sem piscar janela de console, abrir pastas,
 //! o VS Code, o Windows Terminal e o navegador.
 
+use std::ffi::OsStr;
 use std::os::windows::process::CommandExt;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 use tauri::AppHandle;
 use tauri_plugin_opener::OpenerExt;
@@ -13,7 +14,7 @@ pub const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 pub const CREATE_NEW_PROCESS_GROUP: u32 = 0x0000_0200;
 
 /// Um `Command` que não abre janela de console.
-pub fn comando(programa: &str) -> Command {
+pub fn comando(programa: impl AsRef<OsStr>) -> Command {
     let mut c = Command::new(programa);
     c.creation_flags(CREATE_NO_WINDOW);
     c
@@ -54,11 +55,43 @@ pub fn mostrar_no_explorer(caminho: String) -> Result<(), String> {
         .map_err(|e| format!("Não consegui abrir o Explorer: {e}"))
 }
 
+/// O que o cmd lê numa linha de comando: o `&|<>^`, que juntam ou desviam comandos, as aspas, que fechariam o
+/// caminho, o `%` e o `!`, que ele expande, e a quebra de linha, que termina o comando.
+const ESPECIAIS_DO_CMD: &[char] = &['"', '%', '!', '&', '|', '<', '>', '^', '\r', '\n'];
+
+/// Como abrir o VS Code no alvo (uma pasta ou um arquivo). O `code` do PATH é o `code.cmd`, que só roda pelo cmd.
+/// Achado, ele roda direto, com o alvo como um argumento só: o Rust (desde a 1.77.2) escapa os argumentos de um
+/// `.cmd` para o cmd que o roda, ou recusa com erro o que não dá para escapar. Sem ele, sobra o `cmd /C code`, em
+/// que o alvo vira texto da linha do cmd: aí o caminho com um caractere que o cmd lê é recusado (uma pasta
+/// `src&calc` no docs/arquitetura.json de um repositório de fora rodaria o `calc`).
+fn comando_do_vscode(alvo: &str, code_cmd: Option<&Path>) -> Result<Command, String> {
+    if let Some(code_cmd) = code_cmd {
+        let mut code = comando(code_cmd);
+        code.arg(alvo);
+        return Ok(code);
+    }
+    if alvo.contains(ESPECIAIS_DO_CMD) {
+        return Err(format!(
+            "Não abro {alvo} no VS Code: o caminho tem um caractere que o cmd leria como comando (as aspas ou um de %!&|<>^), e o code.cmd não está no PATH."
+        ));
+    }
+    let mut cmd = comando("cmd");
+    cmd.args(["/D", "/C", "code"]).arg(alvo);
+    Ok(cmd)
+}
+
+/// Abre o VS Code numa pasta ou num arquivo que existe, pelo caminho completo (um caminho relativo, ou que
+/// começasse com `-`, chegaria ao VS Code como uma opção).
 #[tauri::command]
 pub fn abrir_vscode(pasta: String) -> Result<(), String> {
-    // O `code` do PATH é um .cmd: precisa do cmd para rodar.
-    comando("cmd")
-        .args(["/D", "/C", "code", &pasta])
+    let alvo = Path::new(&pasta);
+    if !alvo.is_absolute() {
+        return Err(format!("Não abro {pasta} no VS Code: não é um caminho completo."));
+    }
+    if !alvo.exists() {
+        return Err(format!("{pasta} não existe."));
+    }
+    comando_do_vscode(&pasta, achar_no_path("code.cmd").as_deref())?
         .spawn()
         .map(|_| ())
         .map_err(|e| format!("Não consegui abrir o VS Code: {e}"))
@@ -132,8 +165,14 @@ fn linha_do_claude(comando: &str, pedido: Option<&str>) -> Result<String, String
     }
 }
 
+/// O caminho completo do programa, na primeira pasta do PATH que o tem.
+fn achar_no_path(programa: &str) -> Option<PathBuf> {
+    let path = std::env::var_os("PATH")?;
+    std::env::split_paths(&path).map(|pasta| pasta.join(programa)).find(|caminho| caminho.is_absolute() && caminho.is_file())
+}
+
 fn no_path(programa: &str) -> bool {
-    std::env::var_os("PATH").is_some_and(|path| std::env::split_paths(&path).any(|pasta| pasta.join(programa).is_file()))
+    achar_no_path(programa).is_some()
 }
 
 /// O Claude Code na pasta, com o comando da conta escolhida. Abre o PowerShell (que carrega o perfil)
@@ -255,6 +294,71 @@ mod testes {
         );
         assert_eq!(linha_do_claude("claude", Some("o app d'água")), Ok("claude 'o app d''água'".to_string()));
         assert!(linha_do_claude("claude; calc", Some("Crie o mapa.")).is_err());
+    }
+
+    /// Os caminhos de um docs/arquitetura.json hostil (e uma pasta de verdade com `&` no nome), já dentro da
+    /// pasta do app: o que o cmd leria como outro comando, como uma variável ou como o fim da linha.
+    const HOSTIS: [&str; 7] = [
+        r"D:\projetos\loja\src&calc",
+        r#"D:\projetos\loja\x" & calc & ""#,
+        r"D:\P&D\loja",
+        r"D:\projetos\loja\%COMSPEC%",
+        r"D:\projetos\loja\a|b^c<d>e",
+        r"D:\projetos\loja\!PATH!",
+        "D:\\projetos\\loja\\a\r\ncalc",
+    ];
+
+    /// O programa e os argumentos de um `Command`, sem rodá-lo.
+    fn programa_e_argumentos(c: &Command) -> (String, Vec<String>) {
+        (
+            c.get_program().to_string_lossy().into_owned(),
+            c.get_args().map(|a| a.to_string_lossy().into_owned()).collect(),
+        )
+    }
+
+    #[test]
+    fn com_o_code_cmd_o_caminho_vai_como_um_argumento_so() {
+        // Nada roda: só o comando é montado. O escape do .cmd é do Rust, ao rodar (ver o comando_do_vscode).
+        let code_cmd = Path::new(r"C:\Ferramentas\VS Code\bin\code.cmd");
+        for alvo in HOSTIS.into_iter().chain([r"D:\projetos\loja\minha pasta"]) {
+            let comando = comando_do_vscode(alvo, Some(code_cmd)).unwrap();
+            assert_eq!(programa_e_argumentos(&comando), (code_cmd.to_string_lossy().into_owned(), vec![alvo.to_string()]), "{alvo}");
+        }
+    }
+
+    #[test]
+    fn sem_o_code_cmd_recusa_o_caminho_que_o_cmd_leria() {
+        for alvo in HOSTIS {
+            let erro = comando_do_vscode(alvo, None).err();
+            assert!(erro.is_some_and(|e| e.contains("code.cmd não está no PATH")), "{alvo:?}");
+        }
+        // O caminho comum passa, como um argumento do cmd (o espaço o Rust põe entre aspas).
+        let comando = comando_do_vscode(r"D:\projetos\loja\minha pasta (2)", None).unwrap();
+        assert_eq!(
+            programa_e_argumentos(&comando),
+            ("cmd".to_string(), ["/D", "/C", "code", r"D:\projetos\loja\minha pasta (2)"].map(String::from).to_vec())
+        );
+    }
+
+    #[test]
+    fn so_abre_no_vscode_o_caminho_completo_que_existe() {
+        // As recusas vêm antes de montar o comando: nada roda.
+        assert_eq!(abrir_vscode("src&calc".into()), Err("Não abro src&calc no VS Code: não é um caminho completo.".to_string()));
+        assert_eq!(
+            abrir_vscode("--install-extension".into()),
+            Err("Não abro --install-extension no VS Code: não é um caminho completo.".to_string())
+        );
+        let nao_existe = std::env::temp_dir().join(format!("vlauncher-vscode-{}", std::process::id())).join(r#"x" & calc & ""#);
+        let nao_existe = nao_existe.to_string_lossy().into_owned();
+        assert_eq!(abrir_vscode(nao_existe.clone()), Err(format!("{nao_existe} não existe.")));
+    }
+
+    #[test]
+    fn acha_o_programa_no_path() {
+        // O cmd está no System32, que todo PATH do Windows tem.
+        let cmd = achar_no_path("cmd.exe").unwrap();
+        assert!(cmd.is_absolute() && cmd.is_file(), "{cmd:?}");
+        assert_eq!(achar_no_path("programa-que-nao-existe-em-lugar-nenhum.cmd"), None);
     }
 
     #[test]

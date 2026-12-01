@@ -206,11 +206,34 @@ describe('o caminho de uma pasta do mapa', () => {
   it('dentro da pasta do app, com as barras do Windows', () => {
     expect(caminhoNaPasta('D:\\projetos\\api', 'src/cache')).toBe('D:\\projetos\\api\\src\\cache')
     expect(caminhoNaPasta('D:\\projetos\\api\\', './nginx/nginx.conf')).toBe('D:\\projetos\\api\\nginx\\nginx.conf')
-    expect(caminhoNaPasta('D:/projetos/api', '/docs/')).toBe('D:\\projetos\\api\\docs')
+    expect(caminhoNaPasta('D:/projetos/api', 'docs/')).toBe('D:\\projetos\\api\\docs')
+    // Um nome com dois pontos no meio não sobe de pasta.
+    expect(caminhoNaPasta('D:\\projetos\\api', 'src/a..b')).toBe('D:\\projetos\\api\\src\\a..b')
   })
 
   it('o ponto é a própria pasta', () => {
     expect(caminhoNaPasta('D:\\projetos\\api', '.')).toBe('D:\\projetos\\api')
     expect(caminhoNaPasta('D:\\', 'src')).toBe('D:\\src')
+  })
+
+  it('o caminho que sairia da pasta do app não abre', () => {
+    for (const fora of [
+      'C:\\Windows\\System32',
+      'C:Windows',
+      'c:/x',
+      '/docs/',
+      '\\docs',
+      '\\\\servidor\\pasta',
+      '..',
+      '../outro-app',
+      'src/../../..',
+      'src\\..\\..\\Windows',
+      '...',
+      'src/.. /x',
+      ' ../x',
+      'nota.txt:oculto',
+    ]) {
+      expect(caminhoNaPasta('D:\\projetos\\api', fora), fora).toBeNull()
+    }
   })
 })

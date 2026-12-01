@@ -16,7 +16,8 @@ interface Props {
 }
 
 export function BotaoDoArquivo({ pasta, nome, pequeno = false, noMapa = false }: Props) {
-  const arquivo = caminhoNaPasta(pasta, ARQUIVO_DO_MAPA)
+  // O arquivo do mapa é relativo, sem `..`: sempre dentro da pasta.
+  const arquivo = caminhoNaPasta(pasta, ARQUIVO_DO_MAPA)!
   const qual = nome ? `o ${ARQUIVO_DO_MAPA} de ${nome}` : `o ${ARQUIVO_DO_MAPA}`
   return (
     <button

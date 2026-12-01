@@ -156,7 +156,7 @@ Um componente:
 | `icone` | Um da lista abaixo. Um desconhecido vira `box`. |
 | `zona` | O id da zona. Sem ela (ou com uma que não existe), o cartão fica solto. |
 | `coluna`, `linha` | A célula na grade do mapa inteiro, a partir de 0. Sem elas, ver abaixo da tabela. |
-| `descricao`, `tecnologias`, `pastas`, `url` | Só no detalhe do cartão. `pastas` aceita arquivos, relativos à pasta do app. |
+| `descricao`, `tecnologias`, `pastas`, `url` | Só no detalhe do cartão. `pastas` aceita arquivos, relativos à pasta do app (sem a unidade, sem `/` ou `\` no começo e sem `..`: o que sairia dela não abre). |
 | `vivo` | `servico` (o nome do serviço no docker compose) e `porta` (onde ele escuta na máquina). Os dois opcionais. |
 | `repositorio` | Faz do cartão o mapa de outro repositório (ver Subgrupos). |
 
@@ -204,6 +204,7 @@ Avisos (desenha mesmo assim):
 - dois cartões na mesma célula (o segundo é posto como um cartão sem coluna e linha);
 - zonas que se sobrepõem;
 - um ícone desconhecido, uma zona que não existe;
+- uma pasta fora da pasta do app (com a unidade, a barra no começo ou o `..`), que a gaveta não abre;
 - um passo sem caminho pelas ligações (vira uma linha tracejada provisória);
 - uma `entrada`, um `repositorio` ou um `segue` que não acham o que citam.
 
@@ -267,7 +268,10 @@ cartão destaca as setas dele e esmaece as outras. Com as animações desligadas
 Clicar num cartão abre uma gaveta à direita, dentro do canvas:
 
 - o ícone, o nome, o papel, a descrição e as tecnologias;
-- as pastas, cada uma com "Abrir no VS Code", na worktree escolhida;
+- as pastas, cada uma com "Abrir no VS Code", na worktree escolhida (a que sairia da pasta do app fica
+  desabilitada, com o motivo na dica). O núcleo roda o `code.cmd` do PATH direto, com o caminho como um
+  argumento só, e confere que ele existe; sem o `code.cmd`, cai no `cmd /C code` e recusa o caminho com um
+  caractere que o cmd leria (as aspas, `%!&|<>^` e a quebra de linha);
 - o estado ao vivo, e a porta com o endereço (`http://localhost:3333`) quando ele está no ar;
 - o `url` de um serviço de fora, para abrir no navegador;
 - quem ele chama e quem o chama (clicar num nome seleciona aquele cartão);

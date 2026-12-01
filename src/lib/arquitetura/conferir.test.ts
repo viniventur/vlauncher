@@ -178,6 +178,20 @@ describe('lerMapa', () => {
     expect(banco?.vivo).toEqual({ servico: 'db', porta: 65535 })
   })
 
+  it('pasta fora da pasta do app: aviso, e ela fica (a gaveta não a abre)', () => {
+    const c = com((m) => {
+      m.componentes[1].pastas = ['api/src', './nginx.conf', '../outro-app', 'C:\\Windows', '/etc', 'src\\..\\..']
+    })
+    expect(c.mapa?.componentes[1]?.pastas).toHaveLength(6)
+    expect(textos(c, 'aviso')).toEqual([
+      'O componente "api" tem a pasta "../outro-app", fora da pasta do app; ela não abre no VS Code',
+      'O componente "api" tem a pasta "C:\\Windows", fora da pasta do app; ela não abre no VS Code',
+      'O componente "api" tem a pasta "/etc", fora da pasta do app; ela não abre no VS Code',
+      'O componente "api" tem a pasta "src\\..\\..", fora da pasta do app; ela não abre no VS Code',
+    ])
+    expect(textos(c, 'erro')).toEqual([])
+  })
+
   it('repositório só texto', () => {
     const c = com((m) => {
       m.componentes[0].repositorio = 'https://exemplo.dev/r'

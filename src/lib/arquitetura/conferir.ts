@@ -1,5 +1,5 @@
 import type { Componente, Fluxo, Ligacao, Mapa, Passo, Problema, Vivo, Zona } from './formato'
-import { VERSAO_DO_MAPA } from './formato'
+import { VERSAO_DO_MAPA, dentroDaPasta } from './formato'
 import { ICONES } from './icones'
 
 export interface Conferido {
@@ -130,6 +130,9 @@ export function lerMapa(fonte: string): Conferido {
     if (tecnologias) comp.tecnologias = tecnologias
     const pastas = listaDeTextos(c.pastas)
     if (pastas) comp.pastas = pastas
+    for (const pasta of pastas ?? []) {
+      if (!dentroDaPasta(pasta)) aviso(`O componente "${id}" tem a pasta "${pasta}", fora da pasta do app; ela não abre no VS Code`)
+    }
     const vivo = lerVivo(c.vivo)
     if (vivo) comp.vivo = vivo
     componentes.push(comp)

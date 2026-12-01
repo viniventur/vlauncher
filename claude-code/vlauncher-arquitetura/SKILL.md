@@ -164,7 +164,7 @@ Um componente:
 | `icone` | Um da lista (ver "Os ícones"). Um desconhecido vira `box`. |
 | `zona` | O id da zona. Sem ela (ou com uma que não existe), o cartão fica solto. |
 | `coluna`, `linha` | A célula na grade do mapa inteiro, a partir de 0. Sem elas, ver abaixo da tabela. |
-| `descricao`, `tecnologias`, `pastas`, `url` | Só no detalhe do cartão. `pastas` aceita arquivos, relativos à pasta do app. |
+| `descricao`, `tecnologias`, `pastas`, `url` | Só no detalhe do cartão. `pastas` aceita arquivos, relativos à pasta do app (sem a unidade, sem `/` ou `\` no começo e sem `..`: o que sairia dela não abre). |
 | `vivo` | `servico` (o nome do serviço no docker compose) e `porta` (onde ele escuta na máquina). Os dois opcionais (ver "O vivo"). |
 | `repositorio` | Faz do cartão o mapa de outro repositório (ver "Outro repositório"). |
 
@@ -313,9 +313,10 @@ o `vl` o abre na bandeja.
   `versao` que falta (ou maior que 1), um componente sem `id` ou sem `nome`, um `id` repetido, uma
   ligação ou um passo que cita um componente que não existe.
 - Aviso (desenha assim mesmo, mas vale arrumar): dois cartões na mesma célula, zonas que se
-  sobrepõem, um ícone fora da lista, uma zona que não existe, um passo sem caminho pelas ligações,
-  uma `entrada` que não existe. No subgrupo, também o mapa que não diz a `entrada` (quando outro
-  aponta para ele) e um `segue` que não acha o fluxo no outro mapa.
+  sobrepõem, um ícone fora da lista, uma zona que não existe, uma pasta fora da pasta do app (que não
+  abre no VS Code), um passo sem caminho pelas ligações, uma `entrada` que não existe. No subgrupo,
+  também o mapa que não diz a `entrada` (quando outro aponta para ele) e um `segue` que não acha o
+  fluxo no outro mapa.
 
 Num sistema em vários repositórios, confira também pelo subgrupo: é só no mapa juntado que o `segue` e
 o `repositorio` são conferidos. Mesmo ali, um `repositorio` que não casa com nenhum app do subgrupo

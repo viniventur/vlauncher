@@ -3,6 +3,7 @@
 // pasta dele. Sem a loja e sem o DOM, para o teste: quem junta as fontes é o useVivo, e quem mostra é a gaveta.
 
 import { caminhoNoDesenho, type Desenho, type FluxoDesenhado } from '../../lib/arquitetura/desenho'
+import { dentroDaPasta } from '../../lib/arquitetura/formato'
 import { estadoDoComponente, setaAcesa, type Estado, type FontesDoVivo } from '../../lib/arquitetura/vivo'
 import { caminhoWindows } from '../../lib/texto'
 
@@ -133,9 +134,13 @@ export function vistaQueMostra(
   return dx === 0 && dy === 0 ? null : { x: vista.x + dx, y: vista.y + dy, zoom: vista.zoom }
 }
 
-/** O caminho de uma pasta do mapa (relativa à pasta do app, com `/` ou `\`) dentro da pasta do app, como o Windows escreve. */
-export function caminhoNaPasta(pasta: string, caminho: string): string {
-  const relativo = caminhoWindows(caminho).replace(/^\.?\\+/, '')
+/**
+ * O caminho de uma pasta do mapa (relativa à pasta do app, com `/` ou `\`) dentro da pasta do app, como o Windows
+ * escreve. `null` para o caminho que sairia dela (com a unidade, a barra no começo ou o `..`): esse não abre.
+ */
+export function caminhoNaPasta(pasta: string, caminho: string): string | null {
+  if (!dentroDaPasta(caminho)) return null
+  const relativo = caminhoWindows(caminho).replace(/^\.\\+/, '')
   const base = caminhoWindows(pasta)
   if (relativo === '' || relativo === '.') return base
   return `${base.replace(/\\+$/, '')}\\${relativo}`

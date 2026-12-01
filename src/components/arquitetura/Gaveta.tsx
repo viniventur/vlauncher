@@ -1,6 +1,6 @@
 // A gaveta do cartão escolhido, à direita, dentro do canvas: o ícone, o nome e o papel; o estado ao vivo e, rodando
-// com porta, o endereço; a descrição; as tecnologias; as pastas, que abrem no VS Code (na pasta de onde o mapa veio);
-// o endereço de fora; quem ele chama e quem o chama (clicar escolhe aquele cartão); e os fluxos que passam por ele,
+// com porta, o endereço; a descrição; as tecnologias; as pastas, que abrem no VS Code (na pasta de onde o mapa veio;
+// a que sairia dela fica desabilitada); o endereço de fora; quem ele chama e quem o chama (clicar escolhe aquele cartão); e os fluxos que passam por ele,
 // cada um com o ▶, que o percorre no mapa. O ✕, o Esc ou um clique no fundo do mapa fecham. Num quadro, a pasta é a
 // do app do cartão.
 
@@ -108,11 +108,24 @@ export function Gaveta({ cartao, desenho, pasta }: Props) {
                 const completo = caminhoNaPasta(pasta, caminho)
                 return (
                   <li key={caminho}>
-                    <button className={`${LINHA} group`} onClick={() => api.abrirVscode(completo).catch(avisarErro)} title={`Abrir ${completo} no VS Code`}>
-                      <Code className="size-4 text-texto-3" />
-                      <span className="min-w-0 flex-1 truncate font-mono text-codigo">{caminho}</span>
-                      <span className="shrink-0 text-legenda text-texto-3 group-hover:text-texto-2">Abrir no VS Code</span>
-                    </button>
+                    {completo ? (
+                      <button className={`${LINHA} group`} onClick={() => api.abrirVscode(completo).catch(avisarErro)} title={`Abrir ${completo} no VS Code`}>
+                        <Code className="size-4 text-texto-3" />
+                        <span className="min-w-0 flex-1 truncate font-mono text-codigo">{caminho}</span>
+                        <span className="shrink-0 text-legenda text-texto-3 group-hover:text-texto-2">Abrir no VS Code</span>
+                      </button>
+                    ) : (
+                      // O caminho que sairia da pasta do app (a unidade, a barra no começo, o `..`) só se lê.
+                      <button
+                        className={`${LINHA} cursor-not-allowed text-texto-3 hover:bg-transparent`}
+                        disabled
+                        title={`${caminho} fica fora da pasta do app: só abro no VS Code um caminho relativo a ela, sem a unidade, sem a barra no começo e sem ..`}
+                      >
+                        <Code className="size-4" />
+                        <span className="min-w-0 flex-1 truncate font-mono text-codigo">{caminho}</span>
+                        <span className="shrink-0 text-legenda">Fora da pasta do app</span>
+                      </button>
+                    )}
                   </li>
                 )
               })}

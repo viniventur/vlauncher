@@ -68,3 +68,14 @@ export interface Problema {
 }
 
 export const temErro = (problemas: Problema[]) => problemas.some((p) => p.tipo === 'erro')
+
+/**
+ * Se um caminho das `pastas` fica dentro da pasta do app: relativo, sem a unidade (`C:`, e nenhum `:`), sem `\` ou
+ * `/` no começo e sem subir de pasta (`..`, e o `...` ou o `.. ` que o Windows também lê assim). Só ele abre no VS
+ * Code: o mapa vem do repositório, que pode ser de outra pessoa.
+ */
+export function dentroDaPasta(caminho: string): boolean {
+  const c = caminho.trim()
+  if (c.includes(':') || /^[\\/]/.test(c)) return false
+  return !c.split(/[\\/]/).some((trecho) => /^[. ]+$/.test(trecho) && trecho.replaceAll(' ', '').length > 1)
+}
