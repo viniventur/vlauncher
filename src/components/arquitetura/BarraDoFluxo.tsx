@@ -1,10 +1,10 @@
 // A barra do modo fluxo, embaixo e no meio do mapa, flutuando sobre ele (sem cobrir os botões de zoom do canto):
 // "2 de 7 · o texto do passo", e os botões ◀, ⏸ ou ▶, ▶ e ✕. No fim, o do meio vira "Ver de novo". O mouse sobre a
 // barra segura o passo (o tempo dele não conta); ao sair, o fluxo segue, se não estava pausado. O texto do passo é
-// lido pelo leitor de tela quando muda.
+// lido pelo leitor de tela quando muda. Ao sair do fluxo (o Esc, o ✕), o foco que estava na barra volta ao canvas.
 
 import { ChevronLeft, ChevronRight, Pause, Play, RotateCcw, X } from 'lucide-react'
-import { useEffect, useRef } from 'react'
+import { useEffect, useLayoutEffect, useRef } from 'react'
 import { acaoDoMeio, type AcaoDoFluxo, type EstadoDoFluxo } from './fluxo'
 
 interface Props {
@@ -23,6 +23,17 @@ export function BarraDoFluxo({ nome, estado, total, texto, despachar }: Props) {
   useEffect(() => {
     barra.current?.focus({ preventScroll: true })
   }, [estado.chave])
+
+  // Ao sair (antes de a barra deixar a página), o foco que estava nela, ou que já tinha caído no body, vai para a
+  // section do canvas: o Esc e as teclas continuam lá. O foco num cartão fica onde está.
+  useLayoutEffect(() => {
+    const elemento = barra.current
+    return () => {
+      const foco = document.activeElement
+      if (foco && foco !== document.body && !elemento?.contains(foco)) return
+      elemento?.closest<HTMLElement>('.canvas-arquitetura')?.focus({ preventScroll: true })
+    }
+  }, [])
 
   const meio = acaoDoMeio(estado, total)
   return (
@@ -43,7 +54,7 @@ export function BarraDoFluxo({ nome, estado, total, texto, despachar }: Props) {
       <div className="flex shrink-0 items-center gap-0.5">
         <button
           className="icone-botao pequeno"
-          onClick={() => despachar({ tipo: 'anterior' })}
+          onClick={() => despachar({ tipo: 'anterior', total })}
           disabled={estado.passo <= 0}
           aria-label="Passo anterior"
           title="Passo anterior (←)"

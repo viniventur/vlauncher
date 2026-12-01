@@ -30,7 +30,7 @@ export type AcaoDoFluxo =
   /** À mão (▶, →): o próximo passo, sem viagem. */
   | { tipo: 'proximo'; total: number }
   /** À mão (◀, ←): o passo anterior, sem viagem. */
-  | { tipo: 'anterior' }
+  | { tipo: 'anterior'; total: number }
   | { tipo: 'pausar' }
   | { tipo: 'continuar' }
   | { tipo: 'segurar' }
@@ -43,12 +43,21 @@ export function pausadoNoPasso(chave: string, passo: number): EstadoDoFluxo {
   return { chave, passo: Math.max(0, passo), viajando: false, pausado: true, segurando: false }
 }
 
-export function reduzirFluxo(estado: EstadoDoFluxo | null, acao: AcaoDoFluxo): EstadoDoFluxo | null {
+/**
+ * O passo dentro do fluxo. O guardado pode ter passado do fim (o `?passo=99` do modo de exemplo, ou o arquivo que
+ * encolheu): as ações que andam o trazem para o último antes de andar, e o ◀ age no primeiro toque.
+ */
+function limitado(estado: EstadoDoFluxo, total: number): EstadoDoFluxo {
+  return estado.passo > total - 1 ? { ...estado, passo: Math.max(0, total - 1), viajando: false } : estado
+}
+
+export function reduzirFluxo(anterior: EstadoDoFluxo | null, acao: AcaoDoFluxo): EstadoDoFluxo | null {
   if (acao.tipo === 'escolher') {
     if (acao.total < 1) return null
     return { chave: acao.chave, passo: 0, viajando: false, pausado: false, segurando: false }
   }
-  if (!estado) return null
+  if (!anterior) return null
+  const estado = 'total' in acao ? limitado(anterior, acao.total) : anterior
   switch (acao.tipo) {
     case 'avancar':
       if (estado.viajando || estado.pausado || estado.segurando || estado.passo >= acao.total - 1) return estado
@@ -93,7 +102,7 @@ export function acaoDaTecla(tecla: string, estado: EstadoDoFluxo, total: number)
     case 'ArrowRight':
       return { tipo: 'proximo', total }
     case 'ArrowLeft':
-      return { tipo: 'anterior' }
+      return { tipo: 'anterior', total }
     default:
       return null
   }
@@ -181,18 +190,21 @@ export interface Pouso {
 }
 
 /**
- * Onde a bolinha fica no passo, sem andar: onde ela chegou (o fim do último trecho com seta da viagem até ele) ou, no
- * passo sem viagem, de onde ela vai sair (o começo do primeiro trecho com seta da viagem seguinte, se não for uma
- * provisória, que ainda não está na tela). Por último, no meio da borda de cima do cartão.
+ * Onde a bolinha fica no passo, sem andar: onde ela chegou (o fim do último trecho da viagem até ele, se ele é uma
+ * seta) ou, senão, de onde ela vai sair (o começo do primeiro trecho da viagem seguinte, se ele é uma seta, e não a
+ * provisória, que ainda não está na tela). Por último, no meio da borda de cima do cartão (ou do quadro).
  */
 export function pousoDoPasso(desenho: Desenho, fluxo: FluxoDesenhado, i: number): Pouso {
   const pontas: PontaDeSeta[] = []
-  const chegada = viagemDoPasso(desenho, fluxo, i).trechos.filter((t) => t.seta !== null)
-  const ultimo = chegada.at(-1)
-  if (ultimo) pontas.push({ seta: ultimo.seta!, distancia: ultimo.volta ? '0%' : '100%' })
+  // Só as setas que encostam no cartão: o último trecho da chegada e o primeiro da saída. Um trecho `dentro:` ali (a
+  // passagem pelo quadro do app) deixa a ponta da seta na borda do quadro, longe do cartão.
+  const ultimo = viagemDoPasso(desenho, fluxo, i).trechos.at(-1)
+  if (ultimo?.seta) pontas.push({ seta: ultimo.seta, distancia: ultimo.volta ? '0%' : '100%' })
   const saida = viagemDoPasso(desenho, fluxo, i + 1)
-  const primeiro = saida.provisoria ? undefined : saida.trechos.find((t) => t.seta !== null)
-  const deSaida: PontaDeSeta | null = primeiro ? { seta: primeiro.seta!, distancia: primeiro.volta ? '100%' : '0%' } : null
+  const primeiro = saida.provisoria ? undefined : saida.trechos[0]
+  const deSaida: PontaDeSeta | null = primeiro?.seta
+    ? { seta: primeiro.seta, distancia: primeiro.volta ? '100%' : '0%' }
+    : null
   if (deSaida && !pontas.some((p) => p.seta === deSaida.seta && p.distancia === deSaida.distancia)) pontas.push(deSaida)
   const caixa = caixaDe(desenho, fluxo.passos[i]?.em ?? '')
   return { pontas, ponto: caixa ? { x: caixa.x + caixa.largura / 2, y: caixa.y } : { x: 0, y: 0 } }

@@ -105,6 +105,8 @@ export function Bolinha({ fluxo, passo, viajando, pausado, trechos, pouso, chega
         } catch {
           return // cancelada: outro passo, outro fluxo ou o fim do modo fluxo
         }
+        // Cancelada depois de terminar: a ref já pode ser a animação da viagem seguinte.
+        if (cancelada) return
         animacao.current = null
       }
       if (!cancelada) atual.current.chegar()

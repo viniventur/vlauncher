@@ -142,8 +142,9 @@ function Prancheta({ desenho, fluxo }: Props) {
 }
 
 /**
- * O cartão inteiro na vista (o escolhido, o do passo do fluxo): quando ele muda e quando a área do mapa muda de
- * tamanho (a gaveta que abre estreita o mapa depois do clique). A câmera anda o mínimo, sem mudar o zoom.
+ * O cartão inteiro na vista (o escolhido, o do passo do fluxo, que pode ser o quadro de um app): quando ele muda e
+ * quando a área do mapa muda de tamanho (a gaveta que abre estreita o mapa depois do clique). A câmera anda o mínimo,
+ * sem mudar o zoom; o quadro maior que a área mostra o começo dele.
  */
 function useMostrarCartao(desenho: Desenho, chave: string | null) {
   const { getViewport, setViewport } = useReactFlow()
@@ -151,8 +152,10 @@ function useMostrarCartao(desenho: Desenho, chave: string | null) {
   const altura = useStore((s) => s.height)
   useEffect(() => {
     const cartao = desenho.cartoes.find((c) => c.chave === chave)
-    if (!cartao) return
-    const vista = vistaQueMostra({ x: cartao.x, y: cartao.y, ...CARTAO }, getViewport(), { largura, altura })
+    const quadro = desenho.quadros.find((q) => q.chave === chave)
+    const caixa = cartao ? { x: cartao.x, y: cartao.y, ...CARTAO } : quadro
+    if (!caixa) return
+    const vista = vistaQueMostra(caixa, getViewport(), { largura, altura })
     if (vista) void setViewport(vista, { duration: andando(300) })
     // O desenho que recarrega (o mesmo cartão em outro lugar) não mexe na câmera: só o cartão e o tamanho da área.
     // eslint-disable-next-line react-hooks/exhaustive-deps

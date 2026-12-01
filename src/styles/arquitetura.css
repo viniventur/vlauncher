@@ -175,8 +175,15 @@
    ========================================================================== */
 
 /* O cartão do passo acende: o contorno no destaque, com um anel suave e um brilho embaixo. Vem depois do escolhido
-   (a gaveta), e ganha dele. */
-.cartao-arquitetura.passo-do-fluxo {
+   (a gaveta), e ganha dele. O quadro de um app acende igual, quando o passo fica nele (o app sem mapa, ou sem a
+   entrada). */
+.quadro-arquitetura {
+  transition:
+    border-color 200ms var(--ease-quart),
+    box-shadow 200ms var(--ease-quart);
+}
+.cartao-arquitetura.passo-do-fluxo,
+.quadro-arquitetura.passo-do-fluxo {
   border-color: var(--destaque);
   box-shadow:
     0 0 0 1px var(--destaque),

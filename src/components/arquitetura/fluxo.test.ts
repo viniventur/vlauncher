@@ -64,15 +64,27 @@ describe('a máquina de estados do fluxo', () => {
   it('à mão, anda um passo sem viagem, mesmo no meio de uma, e para nas pontas', () => {
     const indo = aplicar(escolhido(), { tipo: 'avancar', total: 5 })
     expect(reduzirFluxo(indo, { tipo: 'proximo', total: 5 })).toMatchObject({ passo: 2, viajando: false })
-    expect(reduzirFluxo(indo, { tipo: 'anterior' })).toMatchObject({ passo: 0, viajando: false })
+    expect(reduzirFluxo(indo, { tipo: 'anterior', total: 5 })).toMatchObject({ passo: 0, viajando: false })
     const inicio = escolhido()
-    expect(reduzirFluxo(inicio, { tipo: 'anterior' })).toBe(inicio)
+    expect(reduzirFluxo(inicio, { tipo: 'anterior', total: 5 })).toBe(inicio)
     const noFim = aplicar(escolhido(2), { tipo: 'proximo', total: 2 })
     expect(noFim).toMatchObject({ passo: 1, viajando: false })
     expect(reduzirFluxo(noFim, { tipo: 'proximo', total: 2 })).toBe(noFim)
     // Viajando até o último, o → termina a viagem ali.
     const indoAoFim = aplicar(escolhido(2), { tipo: 'avancar', total: 2 })
     expect(reduzirFluxo(indoAoFim, { tipo: 'proximo', total: 2 })).toMatchObject({ passo: 1, viajando: false })
+  })
+
+  it('o passo guardado além do fim volta para o último ao andar, e o ◀ age no primeiro toque', () => {
+    // O `?passo=99` (ou o arquivo que encolheu para 5 passos): o ← vai do último (o 5) ao 4.
+    const alem = pausadoNoPasso('a2:cobrar', 98)
+    expect(reduzirFluxo(alem, { tipo: 'anterior', total: 5 })).toMatchObject({ passo: 3, pausado: true })
+    // O → e o avançar sozinho ficam no último, já limitado.
+    expect(reduzirFluxo(alem, { tipo: 'proximo', total: 5 })).toMatchObject({ passo: 4 })
+    expect(reduzirFluxo({ ...alem, pausado: false, viajando: true }, { tipo: 'avancar', total: 5 })).toMatchObject({ passo: 4, viajando: false })
+    // Dentro do fluxo, nada muda.
+    const noMeio = pausadoNoPasso('a2:cobrar', 2)
+    expect(reduzirFluxo(noMeio, { tipo: 'proximo', total: 5 })).toMatchObject({ passo: 3 })
   })
 
   it('andar à mão não tira a pausa', () => {
@@ -123,7 +135,7 @@ describe('o botão do meio e as teclas', () => {
   it('o espaço é o botão do meio; as setas andam um passo; as outras teclas, nada', () => {
     expect(acaoDaTecla(' ', escolhido(), 5)).toEqual({ tipo: 'pausar' })
     expect(acaoDaTecla('ArrowRight', escolhido(), 5)).toEqual({ tipo: 'proximo', total: 5 })
-    expect(acaoDaTecla('ArrowLeft', escolhido(), 5)).toEqual({ tipo: 'anterior' })
+    expect(acaoDaTecla('ArrowLeft', escolhido(), 5)).toEqual({ tipo: 'anterior', total: 5 })
     expect(acaoDaTecla('Enter', escolhido(), 5)).toBeNull()
     expect(acaoDaTecla('Escape', escolhido(), 5)).toBeNull()
   })
@@ -259,6 +271,36 @@ describe('os cartões do fluxo, o pouso da bolinha e o destaque', () => {
     })
     // A caminho do gateway, o cartão aceso ainda é o do Redis.
     expect(destaqueDoFluxo(cartoes, cobrar, { ...noGateway, viajando: true }, viagem).aceso).toBe('a2:redis')
+  })
+
+  it('perto de um trecho por dentro do quadro, a bolinha não pousa na borda do quadro', () => {
+    // A API sem entrada: a compra chega no Nginx pela seta da loja até o quadro da API e, de lá, por dentro.
+    const semEntrada: Mapa = { ...MAPA_DA_API, entrada: undefined }
+    const d = desenhar([loja, { ...api, mapa: semEntrada }], { quadros: true })
+    const compra = fluxoDe(d, 'a1:comprar')
+    expect(compra.passos.map((p) => p.em)).toEqual(['a1:navegador', 'a2:nginx', 'a2:api', 'a2:redis', 'a2:gateway', 'a2:postgres', 'a1:navegador'])
+    // No Nginx, a chegada termina por dentro: a bolinha fica onde a seta para a API começa, na borda do Nginx.
+    expect(pousoDoPasso(d, compra, 1).pontas).toEqual([{ seta: 'seta:a2:0', distancia: '0%' }])
+    // No Postgres, a saída de volta à loja começa por dentro: só a chegada, pela seta da API.
+    expect(viagemDoPasso(d, compra, 6).trechos[0]?.seta).toBeNull()
+    expect(pousoDoPasso(d, compra, 5).pontas).toEqual([{ seta: 'seta:a2:2', distancia: '100%' }])
+    // Sem seta nas duas pontas, o cartão: um fluxo de dois passos que só chega por dentro.
+    const soPorDentro: FluxoDesenhado = { ...compra, passos: compra.passos.slice(0, 2) }
+    const nginx = d.cartoes.find((c) => c.chave === 'a2:nginx')!
+    expect(pousoDoPasso(d, soPorDentro, 1)).toEqual({ pontas: [], ponto: { x: nginx.x + CARTAO.largura / 2, y: nginx.y } })
+  })
+
+  it('o passo num quadro pousa na ponta da seta que chega nele', () => {
+    // A API sem entrada e a compra sem o segue: o passo da cobrança fica no quadro da API.
+    const semEntrada: Mapa = { ...MAPA_DA_API, entrada: undefined }
+    const semSegue: Mapa = {
+      ...MAPA_DA_LOJA,
+      fluxos: MAPA_DA_LOJA.fluxos.map((f) => ({ ...f, passos: f.passos.map((p) => ({ em: p.em, texto: p.texto })) })),
+    }
+    const d = desenhar([{ ...loja, mapa: semSegue }, { ...api, mapa: semEntrada }], { quadros: true })
+    const compra = fluxoDe(d, 'a1:comprar')
+    expect(compra.passos.map((p) => p.em)).toEqual(['a1:navegador', 'quadro:a2', 'a1:navegador'])
+    expect(pousoDoPasso(d, compra, 1).pontas[0]).toEqual({ seta: 'seta:a1:2', distancia: '100%' })
   })
 
   it('o trecho por dentro do quadro não acende seta', () => {
