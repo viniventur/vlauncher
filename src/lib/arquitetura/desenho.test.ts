@@ -215,6 +215,27 @@ describe('desenhar o mapa juntado', () => {
     expect(d.zonas.map((z) => [z.chave, z.x, z.y, z.largura, z.altura])).toEqual([['zona:api:servidor', 1044, 76, 664, 144]])
   })
 
+  it('tira a zona que só tinha a referência resolvida e cobre no quadro só o que fica desenhado', () => {
+    const comZona = mapaDaLoja({
+      zonas: [{ id: 'outro', nome: 'Outro repositório' }],
+      componentes: [
+        { id: 'navegador', nome: 'Navegador', coluna: 0, linha: 0 },
+        { id: 'api', nome: 'API da loja', zona: 'outro', coluna: 1, linha: 0, repositorio: 'loja-api' },
+      ],
+    })
+    // Sem quadros, a referência é um cartão, e a zona dela aparece.
+    expect(desenhar([lojaFront(comZona)], { quadros: false }).zonas.map((z) => z.chave)).toEqual(['zona:front:outro'])
+    const d = desenhar([lojaFront(comZona), lojaApi()], { quadros: true })
+    expect(d.zonas.map((z) => z.chave)).toEqual(['zona:api:servidor'])
+    // O quadro do front cobre só o navegador: a largura e a altura de um cartão, mais a folga e a faixa; o da
+    // API vem logo depois, com o vão de PASSO.x.
+    expect(d.quadros.map((q) => [q.chave, q.x, q.largura, q.altura])).toEqual([
+      ['quadro:front', 0, 260 + 2 * 32, 44 + 96 + 2 * 32],
+      ['quadro:api', 260 + 2 * 32 + PASSO.x, 1060, 252],
+    ])
+    expect(d.cartoes[0]).toMatchObject({ chave: 'front:navegador', x: 32, y: 44 + 32 })
+  })
+
   it('tira o cartão da referência e leva a seta para a entrada da API', () => {
     const d = juntado()
     expect(d.cartoes.map((c) => c.chave)).not.toContain('front:api')

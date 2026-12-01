@@ -201,8 +201,9 @@ export function desenhar(entradas: EntradaDoDesenho[], opcoes: OpcoesDoDesenho):
   for (const entrada of ordem) {
     const layout = entrada.mapa ? posicionar(entrada.mapa) : null
     for (const problema of layout?.problemas ?? []) anotar(entrada, problema)
+    // Só o que fica desenhado: sem o cartão da referência resolvida e sem a zona que ficou sem nenhum cartão.
     const cartoes = (layout?.componentes ?? []).filter((p) => !peca(entrada, p.componente.id).alvo)
-    const caixas = layout?.zonas ?? []
+    const caixas = (layout?.zonas ?? []).filter((c) => cartoes.some((p) => p.componente.zona === c.zona.id))
     let dx = 0
     let dy = 0
     if (juntar) {
