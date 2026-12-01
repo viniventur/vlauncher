@@ -242,3 +242,26 @@ export interface Projeto {
   outrosScripts: Sugestao[]
   tipo: 'node' | 'python' | 'rust' | 'docker' | 'pasta'
 }
+
+/** Um contêiner do docker compose, como o núcleo o devolve. */
+export interface Conteiner {
+  pasta: string
+  servico: string
+  estado: string
+  saude: string | null
+}
+
+/** O que a leitura do docs/arquitetura.json devolve. */
+export type LeituraDoMapa =
+  | { estado: 'ausente' }
+  | { estado: 'pastaSumiu' }
+  | { estado: 'igual' }
+  | { estado: 'lido'; texto: string; modificado: number }
+
+/** O que o git diz do mapa: a base, se está sendo editado e o que mudou depois. */
+export interface SituacaoDoMapa {
+  commit: string | null
+  data: number | null
+  editando: boolean
+  mudaram: string[]
+}
