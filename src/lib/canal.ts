@@ -9,7 +9,7 @@ import { api } from './api'
 import { acharVariacao, acharWorktree, appsDaPasta, localDoApp, pastaDoApp, pastaNaWorktree, Recusa, todosOsApps, variacaoPadrao } from './apps'
 import { pastasDaWorktree, textoAoAbrir } from './arquitetura/abrir'
 import { ARQUIVO_DO_MAPA } from './arquitetura/formato'
-import { conferirApp, conferirSubgrupo, type Arquivo, type MapaAConferir } from './arquitetura/validar'
+import type { Arquivo, MapaAConferir } from './arquitetura/validar'
 import { useConfig } from './config'
 import { estaAtiva, pedidoDaVariacao, useExecucoes } from './execucoes'
 import { rotuloDaWorktree } from './git'
@@ -225,6 +225,8 @@ async function arquitetura(pedido: PedidoDoCanal): Promise<RespostaDoCanal> {
  * de um app do launcher, o da pasta de onde o `vl` foi chamado.
  */
 async function validarArquitetura(pedido: PedidoDoCanal): Promise<RespostaDoCanal> {
+  // Sob demanda: o conferir, o desenho e os ícones não entram na partida do launcher.
+  const { conferirApp, conferirSubgrupo } = await import('./arquitetura/validar')
   let encontrado: Awaited<ReturnType<typeof achar>>
   try {
     encontrado = await achar(pedido)

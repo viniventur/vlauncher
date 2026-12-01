@@ -1,9 +1,11 @@
 // Um docs/arquitetura.json de um repositório de fora, feito para escapar: `&`, `"`, `%` e `..` nas pastas e nos ids.
-// Nada roda: o teste confere o que a gaveta mandaria ao "Abrir no VS Code" (o Rust confere o resto, em sistema.rs).
+// Nada roda: o teste confere o que a gaveta mandaria ao "Abrir no VS Code" e o pedido "corrigir" ao Claude Code (o
+// Rust confere o resto, em sistema.rs).
 
 import { describe, expect, it } from 'vitest'
 import { lerMapa } from '../../lib/arquitetura/conferir'
 import { desenhar } from '../../lib/arquitetura/desenho'
+import { textoDoPedido } from '../../lib/arquitetura/pedidos'
 import { caminhoNaPasta } from './cartoes'
 
 const PASTA = 'D:\\projetos\\terceiros\\loja'
@@ -61,5 +63,14 @@ describe('um mapa hostil', () => {
       expect(caminho === PASTA || caminho.startsWith(`${PASTA}\\`)).toBe(true)
       expect(caminho.split('\\')).not.toContain('..')
     }
+  })
+
+  it('o pedido "corrigir" com os problemas dele não leva nada que o shell leia', () => {
+    const textos = [...problemas, ...desenho.problemas].map((p) => p.texto)
+    expect(textos.length).toBeGreaterThan(0)
+    const pedido = textoDoPedido({ tipo: 'corrigir', problemas: textos }, 'C:/ferramentas/vl.exe')
+    // Os de pedidos.ts; o Rust ainda limpa o pedido (pedido_seguro) antes da linha do PowerShell.
+    expect(pedido).not.toMatch(/[;"&|<>^%!]/)
+    expect(pedido).toContain("O componente 'api calc' tem a pasta 'src/..'")
   })
 })

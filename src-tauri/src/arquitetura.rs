@@ -2,7 +2,6 @@
 //! que o git diz dele (para o aviso de mapa velho) e os contêineres do docker compose (para o estado ao
 //! vivo). O Rust não interpreta o mapa: quem o confere e desenha é a interface (src/lib/arquitetura).
 
-use crate::git::git;
 use crate::sistema::{comando, matar_arvore};
 use serde::Serialize;
 use std::collections::BTreeSet;
@@ -19,6 +18,9 @@ const ARQUIVO: &str = "docs/arquitetura.json";
 const TAMANHO_MAXIMO: u64 = 1024 * 1024;
 /// Quanto o `docker ps` pode demorar: com o Docker Desktop subindo, ele fica pendurado.
 const LIMITE_DO_DOCKER: Duration = Duration::from_secs(3);
+/// Quanto cada `git` da situação do mapa pode demorar: num disco de rede, num repositório enorme ou com
+/// o índice travado, ele fica pendurado, e a pergunta do canvas também.
+const LIMITE_DO_GIT: Duration = Duration::from_secs(5);
 /// A pasta e o serviço do compose, o estado e o status ("Up 2 hours (healthy)"), separados por `|`.
 const FORMATO_DO_DOCKER: &str =
     r#"{{.Label "com.docker.compose.project.working_dir"}}|{{.Label "com.docker.compose.service"}}|{{.State}}|{{.Status}}"#;
@@ -132,34 +134,42 @@ fn caminho_do_status(linha: &str) -> Option<&str> {
     Some(caminho.strip_prefix('"').and_then(|c| c.strip_suffix('"')).unwrap_or(caminho))
 }
 
-/// O que o git da pasta diz do mapa. None: a pasta não está num repositório.
-fn situacao(pasta: &str) -> Result<Option<SituacaoDoMapa>, String> {
-    if git(pasta, &["rev-parse", "--git-dir"]).is_err() {
-        return Ok(None);
-    }
+/// Um `git` na pasta, com o limite. None: ele não rodou ou não terminou no limite (e foi encerrado);
+/// senão, a saída, se ele terminou bem, ou `Err` se ele falhou.
+fn git_com_limite(pasta: &str, args: &[&str], limite: Duration) -> Option<Result<String, ()>> {
+    let mut git = comando("git");
+    git.arg("-C").arg(pasta).args(args);
+    terminar_com_limite(git, limite).map(|(sucesso, saida)| if sucesso { Ok(saida) } else { Err(()) })
+}
+
+/// O que o git da pasta diz do mapa, com cada `git` no limite. None, sem aviso: a pasta não está num
+/// repositório, ou um `git` falhou ou não terminou a tempo.
+fn situacao(pasta: &str, limite: Duration) -> Option<SituacaoDoMapa> {
+    let git = |args: &[&str]| git_com_limite(pasta, args, limite);
+    git(&["rev-parse", "--git-dir"])?.ok()?;
     // Num repositório ainda sem commit, o log falha: aí também não há base.
-    let log = git(pasta, &["log", "-1", "--format=%h%x09%ct", "--", ARQUIVO]).unwrap_or_default();
+    let log = git(&["log", "-1", "--format=%h%x09%ct", "--", ARQUIVO])?.unwrap_or_default();
     let (commit, data) = match log.lines().find_map(|linha| linha.split_once('\t')) {
         Some((hash, quando)) => (Some(hash.to_string()), quando.trim().parse().ok()),
         None => (None, None),
     };
     // Com mudança ainda sem commit (ou ainda fora do git), o mapa está sendo editado.
-    let editando = !git(pasta, &["status", "--porcelain", "--", ARQUIVO])?.trim().is_empty();
+    let editando = !git(&["status", "--porcelain", "--", ARQUIVO])?.ok()?.trim().is_empty();
     let mut mudaram = BTreeSet::new();
     if let (Some(base), false) = (&commit, editando) {
         // O core.quotePath desligado deixa os acentos como estão, em vez dos códigos em octal. O
         // --untracked-files=all lista cada arquivo de uma pasta nova (infra/main.tf, e não só infra/).
-        let commits = git(pasta, &["-c", "core.quotePath=false", "diff", "--name-only", base, "HEAD"])?;
-        let sem_commit = git(pasta, &["-c", "core.quotePath=false", "status", "--porcelain", "--untracked-files=all"])?;
+        let commits = git(&["-c", "core.quotePath=false", "diff", "--name-only", base, "HEAD"])?.ok()?;
+        let sem_commit = git(&["-c", "core.quotePath=false", "status", "--porcelain", "--untracked-files=all"])?.ok()?;
         let caminhos = commits.lines().map(str::trim).chain(sem_commit.lines().filter_map(caminho_do_status));
         mudaram.extend(caminhos.filter(|c| eh_infra(c)).map(String::from));
     }
-    Ok(Some(SituacaoDoMapa { commit, data, editando, mudaram: mudaram.into_iter().collect() }))
+    Some(SituacaoDoMapa { commit, data, editando, mudaram: mudaram.into_iter().collect() })
 }
 
 #[tauri::command]
 pub async fn situacao_do_mapa(pasta: String) -> Result<Option<SituacaoDoMapa>, String> {
-    tauri::async_runtime::spawn_blocking(move || situacao(&pasta)).await.map_err(|e| e.to_string())?
+    tauri::async_runtime::spawn_blocking(move || situacao(&pasta, LIMITE_DO_GIT)).await.map_err(|e| e.to_string())
 }
 
 /// As linhas do `docker ps` no FORMATO_DO_DOCKER. Fica de fora a linha sem a pasta ou sem o serviço.
@@ -185,10 +195,11 @@ fn saude(status: &str) -> Option<String> {
         .map(|(_, saude)| saude.to_string())
 }
 
-/// Roda o programa e devolve o que ele escreveu, se ele terminar bem (código 0) dentro do limite;
-/// esgotado o limite, ele e o que ele abriu são encerrados. Outra thread lê a saída até o fim (que só
-/// chega quando o programa termina), e esta espera por ela com prazo, ainda dona do processo.
-fn rodar_com_limite(mut programa: Command, limite: Duration) -> Option<String> {
+/// Roda o programa e devolve se ele terminou bem (código 0) e o que ele escreveu, se ele terminar dentro
+/// do limite; esgotado o limite, ele e o que ele abriu são encerrados, e a resposta é None (como quando
+/// ele nem roda). Outra thread lê a saída até o fim (que só chega quando o programa termina), e esta
+/// espera por ela com prazo, ainda dona do processo.
+fn terminar_com_limite(mut programa: Command, limite: Duration) -> Option<(bool, String)> {
     let mut filho = programa.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().ok()?;
     let mut saida = filho.stdout.take()?;
     let (tx, rx) = mpsc::channel();
@@ -198,7 +209,7 @@ fn rodar_com_limite(mut programa: Command, limite: Duration) -> Option<String> {
         let _ = tx.send(bytes);
     });
     match rx.recv_timeout(limite) {
-        Ok(bytes) => filho.wait().ok()?.success().then(|| String::from_utf8_lossy(&bytes).into_owned()),
+        Ok(bytes) => Some((filho.wait().ok()?.success(), String::from_utf8_lossy(&bytes).into_owned())),
         Err(_) => {
             // A árvore inteira: um filho que herdou a saída (o com.docker.cli.exe que o docker.exe
             // abre) seguraria o pipe. O processo ainda não foi esperado, então o PID ainda é dele.
@@ -208,6 +219,11 @@ fn rodar_com_limite(mut programa: Command, limite: Duration) -> Option<String> {
             None
         }
     }
+}
+
+/// O que o programa escreveu, se ele terminar bem (código 0) dentro do limite.
+fn rodar_com_limite(programa: Command, limite: Duration) -> Option<String> {
+    terminar_com_limite(programa, limite).and_then(|(sucesso, saida)| sucesso.then_some(saida))
 }
 
 /// O `docker ps` dos contêineres do docker compose, parados também. Os do `docker compose run` (o oneoff,
@@ -240,6 +256,7 @@ pub async fn conteineres() -> Result<Option<Vec<Conteiner>>, String> {
 #[cfg(test)]
 mod testes {
     use super::*;
+    use crate::git::git;
     use std::os::windows::process::CommandExt;
     use std::path::PathBuf;
     use std::time::Instant;
@@ -374,15 +391,15 @@ mod testes {
         escrever("infra local/compose.yaml", "services: {}");
         commit("o começo");
         // Sem o mapa no histórico, não há base.
-        assert_eq!(situacao(&pasta), Ok(Some(sem_aviso(None, None, false))));
+        assert_eq!(situacao(&pasta, LIMITE_DO_GIT), Some(sem_aviso(None, None, false)));
         // O mapa novo, ainda fora do git, está sendo editado.
         escrever("docs/arquitetura.json", "{}");
-        assert_eq!(situacao(&pasta), Ok(Some(sem_aviso(None, None, true))));
+        assert_eq!(situacao(&pasta, LIMITE_DO_GIT), Some(sem_aviso(None, None, true)));
 
         commit("o mapa");
         let base = rodar(&["log", "-1", "--format=%h"]).trim().to_string();
         let data: i64 = rodar(&["log", "-1", "--format=%ct"]).trim().parse().unwrap();
-        assert_eq!(situacao(&pasta), Ok(Some(sem_aviso(Some(base.clone()), Some(data), false))));
+        assert_eq!(situacao(&pasta, LIMITE_DO_GIT), Some(sem_aviso(Some(base.clone()), Some(data), false)));
 
         // Depois da base: o compose num commit, o código (que não conta), o compose da pasta com espaço
         // mexido e renomeado sem commit, e um Dockerfile numa pasta nova, ainda fora do git.
@@ -392,17 +409,20 @@ mod testes {
         escrever("infra local/compose.yaml", "services: { db: {} }");
         rodar(&["mv", "infra local/compose.yaml", "infra local/compose.prod.yaml"]);
         escrever("docker/Dockerfile", "FROM node");
-        let s = situacao(&pasta).unwrap().unwrap();
+        let s = situacao(&pasta, LIMITE_DO_GIT).unwrap();
         assert_eq!((s.commit.as_deref(), s.data, s.editando), (Some(base.as_str()), Some(data), false));
         assert_eq!(s.mudaram, ["docker-compose.yml", "docker/Dockerfile", "infra local/compose.prod.yaml"]);
 
         // Com o mapa sendo editado, o aviso espera.
         escrever("docs/arquitetura.json", "{ \"versao\": 1 }");
-        assert_eq!(situacao(&pasta), Ok(Some(sem_aviso(Some(base), Some(data), true))));
+        assert_eq!(situacao(&pasta, LIMITE_DO_GIT), Some(sem_aviso(Some(base), Some(data), true)));
+
+        // O git que não termina no limite (aqui, nenhum termina em zero segundo): sem situação, sem aviso.
+        assert_eq!(situacao(&pasta, Duration::ZERO), None);
         let _ = fs::remove_dir_all(&raiz);
 
         // Fora de um repositório (a pasta do Windows, como em git.rs).
-        assert_eq!(situacao(&std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".into())), Ok(None));
+        assert_eq!(situacao(&std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".into()), LIMITE_DO_GIT), None);
     }
 
     #[test]
@@ -441,9 +461,14 @@ mod testes {
         eco.args(["/D", "/C", "echo pronto"]);
         assert_eq!(rodar_com_limite(eco, Duration::from_secs(5)).as_deref().map(str::trim), Some("pronto"));
 
-        let mut falha = comando("cmd");
-        falha.args(["/D", "/C", "exit 3"]);
-        assert_eq!(rodar_com_limite(falha, Duration::from_secs(5)), None);
+        let falha = || {
+            let mut falha = comando("cmd");
+            falha.args(["/D", "/C", "exit 3"]);
+            falha
+        };
+        assert_eq!(rodar_com_limite(falha(), Duration::from_secs(5)), None);
+        // O terminar_com_limite diz que ele terminou, e mal.
+        assert_eq!(terminar_com_limite(falha(), Duration::from_secs(5)), Some((false, String::new())));
         assert_eq!(rodar_com_limite(comando("programa-que-nao-existe-em-lugar-nenhum"), Duration::from_secs(5)), None);
 
         // O ping demora uns 30 s: no limite, ele é encerrado.

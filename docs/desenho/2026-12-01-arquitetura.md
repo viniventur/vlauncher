@@ -212,7 +212,10 @@ Avisos (desenha mesmo assim):
 - a `porta` do `vivo` que não é um número inteiro de 1 a 65535 (`"3333"`, em texto, também), ignorada;
 - uma pasta fora da pasta do app (com a unidade, a barra no começo ou o `..`), que a gaveta não abre;
 - um passo sem caminho pelas ligações (vira uma linha tracejada provisória);
-- uma `entrada`, um `repositorio` ou um `segue` que não acham o que citam.
+- uma `entrada` que não existe e, no mapa juntado do subgrupo, um `segue` que não acha o fluxo no outro mapa.
+
+Um `repositorio` que não casa com nenhum app do subgrupo não tem aviso: pode ser um repositório de fora, e ele
+continua como o cartão tracejado. A skill pede para conferir o nome da pasta.
 
 ## O canvas
 
@@ -430,6 +433,8 @@ outra pessoa ou outro agente no repositório.
   - atualizar: "Confira o docs/arquitetura.json com o código, seguindo a skill vlauncher-arquitetura, e
     atualize o que mudou." Com o aviso de mapa velho, a frase leva os arquivos que mudaram;
   - corrigir: "O docs/arquitetura.json tem estes problemas: … Corrija seguindo a skill vlauncher-arquitetura."
+    Vão os 10 primeiros problemas (e "e mais N"), cada um com até uns 200 caracteres, e o que veio do arquivo
+    (os ids e os nomes) entre aspas simples, como citação;
   - Todos terminam com "Se a skill não estiver disponível, instale com `<vl> instalar-skill` e leia o
     SKILL.md dela.", com o caminho do `vl`. Rodado de dentro da sessão, ele grava na pasta da conta certa
     (a `CLAUDE_CONFIG_DIR` da sessão).
@@ -453,7 +458,8 @@ Pelo git da pasta escolhida, sem rede:
   **Atualizar com o Claude Code** e um × que esconde o aviso até o vlauncher reabrir.
 - O Claude, ao conferir sem achar mudança, atualiza o `conferido`; o commit dele vira a base nova e o aviso
   some sem o vlauncher guardar nada.
-- Sem git na pasta, sem aviso.
+- Sem git na pasta, sem aviso. Também sem aviso quando um `git` não termina em uns 5 s (um disco de rede, um
+  repositório enorme): cada um tem esse limite, e o que passa dele é encerrado.
 
 ### vl arquitetura
 

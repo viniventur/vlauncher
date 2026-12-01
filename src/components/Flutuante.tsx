@@ -120,7 +120,8 @@ export function Menu({ itens, gatilho, titulo, lado = 'direita', className = '',
           )}
           {itens.map((item, i) =>
             item ? (
-              <li key={item.rotulo} role="none">
+              // O rótulo pode repetir (dois fluxos com o mesmo nome): a posição entra na chave.
+              <li key={`${i}:${item.rotulo}`} role="none">
                 <button
                   role="menuitem"
                   onClick={() => {
