@@ -17,6 +17,7 @@ import type {
   SituacaoDoMapa,
   Worktree,
 } from './tipos'
+import { useUi } from './ui'
 
 const ouvintes = {
   estado: new Set<(e: Execucao) => void>(),
@@ -256,9 +257,23 @@ const CONTEINERES: Conteiner[] = [
   { pasta: PASTA_DA_API, servico: 'fila', estado: 'running', saude: 'starting' },
 ]
 
+/**
+ * O que o endereço pede, para conferir e capturar sem clicar: `?tema=claro` (ou `escuro`) e `?vidro` mudam a
+ * aparência; `?arquitetura=app:a1` (ou `subgrupo:s1`) abre o canvas da arquitetura ao carregar.
+ */
+function pedidosDoEndereco(config: Config): Config {
+  const parametros = new URLSearchParams(window.location.search)
+  const tema = parametros.get('tema')
+  if (tema === 'claro' || tema === 'escuro') config.tema = tema
+  if (parametros.has('vidro')) config.vidro = true
+  const arquitetura = /^(app|subgrupo):(.+)$/.exec(parametros.get('arquitetura') ?? '')
+  if (arquitetura) useUi.getState().abrirArquitetura({ tipo: arquitetura[1] as 'app' | 'subgrupo', id: arquitetura[2]! })
+  return config
+}
+
 export const exemplo: Api = {
   caminhoDados: async () => 'C:\\Users\\voce\\AppData\\Roaming\\br.com.viniciusventura.launcher',
-  carregarConfig: async () => salvo() ?? structuredClone(configInicial),
+  carregarConfig: async () => pedidosDoEndereco(salvo() ?? structuredClone(configInicial)),
   salvarConfig: async (config) => localStorage.setItem('launcher-exemplo', JSON.stringify(config)),
   importarImagem: async () => '',
   async importarImagemColada(bytes, extensao) {

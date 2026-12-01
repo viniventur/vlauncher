@@ -1,0 +1,112 @@
+/* ============================================================================
+   O canvas da arquitetura: o que o Tailwind não alcança no React Flow. Carrega com o canvas, depois do
+   base.css do React Flow (src/components/arquitetura/Canvas.tsx). Tinta e papel: o traço das setas no tom
+   da legenda, os pontinhos um tom acima; o ciano fica para o que roda (o ao vivo) e para o fluxo.
+   ========================================================================== */
+
+/* No liquid glass, o canvas é opaco com o acabamento do vidro, como o painel, mas no tom do fundo: na superfície
+   elevada, os cartões (que são dela) sumiriam. */
+[data-vidro] .canvas-arquitetura.vidro-opaco {
+  background-color: var(--fundo);
+}
+
+.mapa-arquitetura {
+  /* O fundo é o do canvas; o pontilhado vem do <Background>. */
+  --xy-background-color: transparent;
+}
+
+/* As alças existem só para a seta saber por onde sair e chegar: um ponto na borda, invisível. */
+.mapa-arquitetura .react-flow__handle.alca {
+  width: 1px;
+  height: 1px;
+  min-width: 0;
+  min-height: 0;
+  border: 0;
+  background: transparent;
+  opacity: 0;
+}
+
+/* O cartão: uma sombra discreta, só para descolar do pontilhado. O de outro repositório não tem sombra, e o
+   tracejado é um pouco mais forte que a linha, para se ver; o fundo deixa passar um pouco do canvas. */
+.cartao-arquitetura {
+  box-shadow: 0 1px 2px color-mix(in oklch, var(--color-tinta-1) 10%, transparent);
+}
+.cartao-arquitetura.referencia {
+  border-color: color-mix(in oklch, var(--texto) 34%, var(--linha));
+  background-color: color-mix(in oklch, var(--elevada) 70%, transparent);
+  box-shadow: none;
+}
+
+/* A zona: o tracejado em volta dos cartões, mais forte que a borda do cartão (um contorno de 1,5 px, que
+   acompanha os cantos redondos). */
+.zona-arquitetura {
+  --cor-da-zona: color-mix(in oklch, var(--texto) 34%, var(--linha));
+  outline: 1.5px dashed var(--cor-da-zona);
+  outline-offset: -1px;
+}
+
+/* O quadro de um app no mapa juntado: a borda contínua e um véu de tinta bem leve, para ler como uma folha. */
+.quadro-arquitetura {
+  background-color: color-mix(in oklch, var(--texto) 2.5%, transparent);
+}
+
+/* As setas. O React Flow põe cada uma num <svg> próprio: o traço, a ponta e os pontinhos por cima. */
+.seta-traco,
+.seta-pontinhos {
+  fill: none;
+  pointer-events: none;
+}
+.seta-traco {
+  stroke: var(--texto-3);
+  stroke-width: 1.5;
+}
+.seta-traco.tracejada {
+  stroke-dasharray: 6 6;
+  animation: seta-tracejada 1.2s linear infinite;
+}
+.seta-pontinhos {
+  stroke: var(--texto-2);
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-dasharray: 0 14;
+  animation: seta-pontinhos 1.6s linear infinite;
+}
+@keyframes seta-pontinhos {
+  from {
+    stroke-dashoffset: 14;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+@keyframes seta-tracejada {
+  from {
+    stroke-dashoffset: 12;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+/* O rótulo fica por cima da seta (e da borda da zona que ela atravessa). */
+.rotulo-da-seta {
+  z-index: 1;
+  line-height: 1.35rem;
+}
+
+/* O pontilhado do React Flow, no lugar do canvas sem desenho (o carregando e os avisos). */
+.fundo-pontilhado {
+  background-image: radial-gradient(circle, var(--linha) 0.8px, transparent 1.1px);
+  background-size: 24px 24px;
+}
+.estado-ladrilho {
+  outline: 1.5px dashed color-mix(in oklch, var(--texto) 34%, var(--linha));
+  outline-offset: -1px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .seta-traco.tracejada,
+  .seta-pontinhos {
+    animation: none;
+  }
+}

@@ -1,8 +1,8 @@
-// O painel de um subgrupo, à direita: o mosaico, o rodar e o parar tudo; cada app com o estado, a
+// O painel de um subgrupo, à direita: o mosaico, o rodar e o parar tudo, a arquitetura; cada app com o estado, a
 // variação que entra no "rodar tudo", o rodar ou o parar só dele, o tirar do subgrupo e o "Onde rodar"
 // (a worktree de cada um é independente); embaixo, a saída de todos os apps do subgrupo.
 
-import { ExternalLink, Pencil, Play, Square, Ungroup, X } from 'lucide-react'
+import { ExternalLink, Network, Pencil, Play, Square, Ungroup, X } from 'lucide-react'
 import { useEffect, useMemo } from 'react'
 import { api } from '../lib/api'
 import { avisarErro } from '../lib/avisos'
@@ -23,7 +23,7 @@ export function PainelSubgrupo() {
   const config = useConfig((s) => s.config)
   const achado = useMemo(() => acharSubgrupo(config, subgrupoAberto), [config, subgrupoAberto])
   const abrirSubgrupo = useUi((s) => s.abrirSubgrupo)
-  const algumDialogo = useUi((s) => s.dialogo !== null || s.buscaAberta)
+  const algumDialogo = useUi((s) => s.dialogo !== null || s.buscaAberta || s.arquitetura !== null)
 
   useEffect(() => {
     if (!achado || algumDialogo) return
@@ -53,7 +53,7 @@ export function PainelSubgrupo() {
 }
 
 function ConteudoDoSubgrupo({ subgrupo, grupo }: { subgrupo: Subgrupo; grupo: Grupo }) {
-  const { abrirSubgrupo, abrirDialogo, escolherAba } = useUi.getState()
+  const { abrirSubgrupo, abrirDialogo, escolherAba, abrirArquitetura } = useUi.getState()
   const apps = appsDoSubgrupo(subgrupo, grupo)
   const todas = useExecucoes((s) => s.execucoes)
   const execucoes = Object.values(todas)
@@ -84,6 +84,13 @@ function ConteudoDoSubgrupo({ subgrupo, grupo }: { subgrupo: Subgrupo; grupo: Gr
                 <Square className="size-3 fill-current" /> Parar tudo
               </button>
             )}
+            <button
+              className="botao-2 pequeno"
+              onClick={() => abrirArquitetura({ tipo: 'subgrupo', id: subgrupo.id })}
+              title="Os mapas da arquitetura dos apps, juntos"
+            >
+              <Network className="size-3.5" /> Arquitetura
+            </button>
           </div>
         </div>
         <div className="-mt-2 -mr-3 flex shrink-0 self-start">

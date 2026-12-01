@@ -1,10 +1,10 @@
 /* oxlint-disable jsx-a11y/no-noninteractive-element-to-interactive-role, jsx-a11y/prefer-tag-over-role --
    a lista segue o padrão combobox + listbox do ARIA: o foco fica no campo e as setas escolhem. */
 // A busca (Ctrl+K no launcher, Ctrl+Alt+Espaço de qualquer lugar): digitar parte do nome e Enter
-// para rodar a variação (ou tudo de um subgrupo), abrir o painel, abrir o endereço ou parar o que está
-// rodando.
+// para rodar a variação (ou tudo de um subgrupo), abrir o painel ou a arquitetura, abrir o endereço ou
+// parar o que está rodando.
 
-import { Activity, ChevronsDownUp, ChevronsUpDown, Droplet, ExternalLink, LayoutGrid, LayoutPanelLeft, Play, Search, Square } from 'lucide-react'
+import { Activity, ChevronsDownUp, ChevronsUpDown, Droplet, ExternalLink, LayoutGrid, LayoutPanelLeft, Network, Play, Search, Square } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { api } from '../lib/api'
 import { avisarErro } from '../lib/avisos'
@@ -25,7 +25,7 @@ interface Item {
 }
 
 export function Busca() {
-  const { abrirBusca, abrirApp, abrirSubgrupo, escolherAba } = useUi.getState()
+  const { abrirBusca, abrirApp, abrirSubgrupo, abrirArquitetura, escolherAba } = useUi.getState()
   const grupos = useConfig((s) => s.config.grupos)
   const execucoes = useExecucoes((s) => s.execucoes)
   const vidro = useConfig((s) => Boolean(s.config.vidro))
@@ -152,6 +152,14 @@ export function Busca() {
         busca: [subgrupo.nome, g.nome, 'subgrupo', 'painel', ...membros.map((a) => a.nome)],
         acao: () => abrirSubgrupo(subgrupo.id),
       },
+      {
+        chave: `arquitetura-subgrupo-${subgrupo.id}`,
+        icone: <Network />,
+        titulo: `Arquitetura de ${subgrupo.nome}`,
+        detalhe: `mapa do subgrupo · ${g.nome}`,
+        busca: [subgrupo.nome, g.nome, 'arquitetura', 'mapa', 'subgrupo', ...membros.map((a) => a.nome)],
+        acao: () => abrirArquitetura({ tipo: 'subgrupo', id: subgrupo.id }),
+      },
     ]
 
     const doLauncher: Item[] = grupos.flatMap((g) => [
@@ -182,13 +190,21 @@ export function Busca() {
             busca: [app.nome, g.nome, app.descricao ?? '', 'painel'],
             acao: () => abrirApp(app.id),
           },
+          {
+            chave: `arquitetura-${app.id}`,
+            icone: <Network />,
+            titulo: `Arquitetura de ${app.nome}`,
+            detalhe: `mapa · ${g.nome}`,
+            busca: [app.nome, g.nome, 'arquitetura', 'mapa'],
+            acao: () => abrirArquitetura({ tipo: 'app', id: app.id }),
+          },
         ]
       }),
     ])
     return [...pararTodas, ...pararSubgrupos, ...rodando, ...doLauncher, monitor, ...recolher, ...aparencia]
       .filter((i) => combina(texto, ...i.busca))
       .slice(0, 60)
-  }, [grupos, execucoes, texto, vidro, abrirApp, abrirSubgrupo, escolherAba])
+  }, [grupos, execucoes, texto, vidro, abrirApp, abrirSubgrupo, abrirArquitetura, escolherAba])
 
   useEffect(() => {
     lista.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' })

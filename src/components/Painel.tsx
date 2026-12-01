@@ -1,7 +1,7 @@
-// O painel de um app, à direita: a foto e os atalhos (VS Code, terminal, Claude Code, pasta), onde
-// rodar, as variações e as execuções com a saída.
+// O painel de um app, à direita: a foto e os atalhos (VS Code, terminal, Claude Code, arquitetura, pasta),
+// onde rodar, as variações e as execuções com a saída.
 
-import { Bot, ChevronDown, Settings2, Code, ExternalLink, FolderOpen, Pencil, Play, Square, SquareTerminal, X } from 'lucide-react'
+import { Bot, ChevronDown, Settings2, Code, ExternalLink, FolderOpen, Network, Pencil, Play, Square, SquareTerminal, X } from 'lucide-react'
 import { useEffect, useMemo } from 'react'
 import { api } from '../lib/api'
 import { avisarErro } from '../lib/avisos'
@@ -21,7 +21,7 @@ export function Painel() {
   const config = useConfig((s) => s.config)
   const achado = useMemo(() => acharApp(config, appAberto), [config, appAberto])
   const abrirApp = useUi((s) => s.abrirApp)
-  const algumDialogo = useUi((s) => s.dialogo !== null || s.buscaAberta)
+  const algumDialogo = useUi((s) => s.dialogo !== null || s.buscaAberta || s.arquitetura !== null)
 
   useEffect(() => {
     if (!achado || algumDialogo) return
@@ -48,7 +48,7 @@ export function Painel() {
 }
 
 function ConteudoDoPainel({ app, grupo }: { app: App; grupo: Grupo }) {
-  const { abrirApp, abrirDialogo } = useUi.getState()
+  const { abrirApp, abrirDialogo, abrirArquitetura } = useUi.getState()
   const pasta = pastaDoApp(app)
   const execucoes = useExecucoesDoApp(app.id)
 
@@ -99,6 +99,13 @@ function ConteudoDoPainel({ app, grupo }: { app: App; grupo: Grupo }) {
                 { rotulo: 'Configurar contas…', icone: <Settings2 />, acao: () => abrirDialogo({ tipo: 'contas' }) },
               ]}
             />
+            <button
+              className="botao-2 pequeno [&>svg]:size-3.5"
+              onClick={() => abrirArquitetura({ tipo: 'app', id: app.id })}
+              title={`O mapa da arquitetura, do docs/arquitetura.json em ${pasta}`}
+            >
+              <Network /> Arquitetura
+            </button>
             {atalhos.slice(2).map((a) => (
               <button key={a.rotulo} className="botao-2 pequeno [&>svg]:size-3.5" onClick={() => a.acao().catch(avisarErro)} title={`Abrir em ${pasta}`}>
                 {a.icone} {a.rotulo}

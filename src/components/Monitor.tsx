@@ -24,7 +24,7 @@ const tetoDe = (series: number[][], minimo: number) => Math.max(minimo, ...serie
 export function Monitor() {
   const aberto = useUi((s) => s.monitorAberto)
   const abrirMonitor = useUi((s) => s.abrirMonitor)
-  const algumDialogo = useUi((s) => s.dialogo !== null || s.buscaAberta)
+  const algumDialogo = useUi((s) => s.dialogo !== null || s.buscaAberta || s.arquitetura !== null)
 
   useEffect(() => {
     if (!aberto || algumDialogo) return

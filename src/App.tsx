@@ -1,4 +1,5 @@
 import { useEffect } from 'react'
+import { Arquitetura } from './components/Arquitetura'
 import { Avisos } from './components/Avisos'
 import { Busca } from './components/Busca'
 import { DialogoApp } from './components/DialogoApp'
@@ -102,6 +103,7 @@ export function App() {
       <Painel />
       <PainelSubgrupo />
       <Monitor />
+      <Arquitetura />
 
       {dialogo?.tipo === 'grupo' && <DialogoGrupo id={dialogo.id} pasta={dialogo.pasta} depoisImportar={dialogo.depoisImportar} />}
       {dialogo?.tipo === 'app' && <DialogoApp id={dialogo.id} grupoId={dialogo.grupoId} pasta={dialogo.pasta} />}
