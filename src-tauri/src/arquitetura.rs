@@ -134,12 +134,19 @@ fn caminho_do_status(linha: &str) -> Option<&str> {
     Some(caminho.strip_prefix('"').and_then(|c| c.strip_suffix('"')).unwrap_or(caminho))
 }
 
+/// Um `git` na pasta, sem as travas opcionais: o `git status` atualiza o índice de passagem e, para isso,
+/// cria o `.git/index.lock`; encerrado no limite, ele deixaria a trava, e o próximo commit do usuário
+/// falharia. O GIT_OPTIONAL_LOCKS=0 é o que o VS Code põe no git de fundo dele.
+fn comando_do_git(pasta: &str, args: &[&str]) -> Command {
+    let mut git = comando("git");
+    git.env("GIT_OPTIONAL_LOCKS", "0").arg("-C").arg(pasta).args(args);
+    git
+}
+
 /// Um `git` na pasta, com o limite. None: ele não rodou ou não terminou no limite (e foi encerrado);
 /// senão, a saída, se ele terminou bem, ou `Err` se ele falhou.
 fn git_com_limite(pasta: &str, args: &[&str], limite: Duration) -> Option<Result<String, ()>> {
-    let mut git = comando("git");
-    git.arg("-C").arg(pasta).args(args);
-    terminar_com_limite(git, limite).map(|(sucesso, saida)| if sucesso { Ok(saida) } else { Err(()) })
+    terminar_com_limite(comando_do_git(pasta, args), limite).map(|(sucesso, saida)| if sucesso { Ok(saida) } else { Err(()) })
 }
 
 /// O que o git da pasta diz do mapa, com cada `git` no limite. None, sem aviso: a pasta não está num
@@ -423,6 +430,17 @@ mod testes {
 
         // Fora de um repositório (a pasta do Windows, como em git.rs).
         assert_eq!(situacao(&std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".into()), LIMITE_DO_GIT), None);
+    }
+
+    #[test]
+    fn o_git_da_situacao_nao_trava_o_indice() {
+        let git = comando_do_git(r"D:\projetos\loja", &["status", "--porcelain"]);
+        assert_eq!(git.get_program(), "git");
+        assert_eq!(git.get_args().collect::<Vec<_>>(), ["-C", r"D:\projetos\loja", "status", "--porcelain"]);
+        assert_eq!(
+            git.get_envs().collect::<Vec<_>>(),
+            [(std::ffi::OsStr::new("GIT_OPTIONAL_LOCKS"), Some(std::ffi::OsStr::new("0")))]
+        );
     }
 
     #[test]

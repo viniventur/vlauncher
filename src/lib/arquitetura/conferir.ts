@@ -212,7 +212,7 @@ export function lerMapa(fonte: string): Conferido {
       continue
     }
     const passos: Passo[] = []
-    for (const p of lista(f.passos, 'passos')) {
+    for (const p of f.passos ?? []) {
       const em = ehObjeto(p) ? texto(p.em) : undefined
       if (!ehObjeto(p) || em === undefined || !idsDeComponentes.has(em)) {
         erro(`Um passo do fluxo "${id}" cita ${em === undefined ? 'nenhum componente' : `"${em}"`}, que não existe; ele ficou de fora`)

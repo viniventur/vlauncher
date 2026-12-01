@@ -459,7 +459,8 @@ Pelo git da pasta escolhida, sem rede:
 - O Claude, ao conferir sem achar mudança, atualiza o `conferido`; o commit dele vira a base nova e o aviso
   some sem o vlauncher guardar nada.
 - Sem git na pasta, sem aviso. Também sem aviso quando um `git` não termina em uns 5 s (um disco de rede, um
-  repositório enorme): cada um tem esse limite, e o que passa dele é encerrado.
+  repositório enorme): cada um tem esse limite, e o que passa dele é encerrado. Os `git` rodam com o
+  `GIT_OPTIONAL_LOCKS=0`, como o git de fundo do VS Code: o `status` encerrado não deixa o `.git/index.lock`.
 
 ### vl arquitetura
 
