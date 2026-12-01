@@ -14,6 +14,8 @@ export type AlvoDaArquitetura = {
   pastas?: Record<string, { pasta: string; local: string }>
   /** A chave do cartão escolhido ao abrir, com a gaveta aberta nele (o `?cartao=` do modo de exemplo). */
   cartao?: string
+  /** O fluxo aberto ao abrir, pausado no passo (a partir de 0): o `?fluxo=&passo=` do modo de exemplo. */
+  fluxo?: { chave: string; passo: number }
 }
 
 export type Dialogo =

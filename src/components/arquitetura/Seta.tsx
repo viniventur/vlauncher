@@ -1,7 +1,8 @@
 // Uma ligação do mapa: o caminho ortogonal de cantos redondos, a ponta (os marcadores do Grafo), os pontinhos que
 // andam no sentido dela (na tracejada, anda o próprio traço) e o rótulo numa pílula no meio. Acesa (o ao vivo), o
 // traço e os pontinhos vão para o destaque; com o realce de um cartão, as setas dele ficam mais fortes e as outras
-// esmaecem. O caminho fica registrado em caminhosDasSetas, para a bolinha do fluxo.
+// esmaecem. No modo fluxo, as setas do passo atual vão para o destaque e as outras esmaecem; a provisória (o passo
+// sem caminho pelas setas) tem o tracejado dela. O caminho fica registrado em caminhosDasSetas, para a bolinha.
 
 import { EdgeLabelRenderer, getSmoothStepPath, type EdgeProps } from '@xyflow/react'
 import { useLayoutEffect } from 'react'
@@ -33,12 +34,16 @@ export function Seta({ id, sourceX, sourceY, targetX, targetY, sourcePosition, t
     }
   }, [id, caminho])
 
-  const { acesas, realcadas } = useCanvas()
+  const { acesas, realcadas, fluxo } = useCanvas()
   const acesa = acesas.has(id)
-  const realce = realcadas === null ? '' : realcadas.has(id) ? 'realcada' : 'esmaecida'
-  const ponta = acesa ? PONTA_ACESA : realce === 'realcada' ? PONTA_FORTE : PONTA
+  const doFluxo = fluxo?.setas.has(id) ?? false
+  let realce = ''
+  if (fluxo) realce = doFluxo ? 'do-fluxo' : 'esmaecida'
+  else if (realcadas) realce = realcadas.has(id) ? 'realcada' : 'esmaecida'
+  const ponta = acesa || doFluxo ? PONTA_ACESA : realce === 'realcada' ? PONTA_FORTE : PONTA
 
   const tracejada = data?.seta.tracejada ?? false
+  const provisoria = data?.provisoria ?? false
   const rotulo = data?.seta.rotulo
   // Na seta reta e deitada, o rótulo vai logo acima do traço: entre dois cartões vizinhos, no meio dele, cobriria
   // a ponta. Na que dobra, ele fica no trecho de pé, sobre o traço.
@@ -46,7 +51,7 @@ export function Seta({ id, sourceX, sourceY, targetX, targetY, sourcePosition, t
   return (
     <>
       <g className={`seta-arquitetura ${realce} ${acesa ? 'acesa' : ''}`}>
-        <path d={caminho} className={`seta-traco${tracejada ? ' tracejada' : ''}`} markerEnd={`url(#${ponta})`} />
+        <path d={caminho} className={`seta-traco${tracejada ? ' tracejada' : ''}${provisoria ? ' provisoria' : ''}`} markerEnd={`url(#${ponta})`} />
         {!tracejada && <path d={caminho} className="seta-pontinhos" />}
       </g>
       {rotulo && (

@@ -2,7 +2,9 @@
 // desenho põe. Arrastar move, a roda dá zoom no ponteiro, o duplo clique no fundo enquadra o mapa; os botões +, − e
 // enquadrar ficam no canto. Enquadra ao abrir e quando o conjunto dos nós muda (não a cada recarga do arquivo).
 // Clicar no fundo (ou numa zona, ou num quadro) solta o cartão escolhido; o Enter no cartão com o foco o escolhe. O
-// cartão escolhido que ficou fora da vista (atrás da gaveta, que estreita o mapa) volta para ela.
+// cartão escolhido que ficou fora da vista (atrás da gaveta, que estreita o mapa) volta para ela. No modo fluxo, a
+// bolinha anda por cima de tudo, a seta provisória do passo sem caminho entra no mapa enquanto ele está na tela, e o
+// cartão do passo vem para a vista do mesmo jeito.
 
 import {
   Background,
@@ -19,12 +21,13 @@ import {
 } from '@xyflow/react'
 import { Minus, Plus, Scan } from 'lucide-react'
 import { useEffect, useMemo, useRef, type KeyboardEvent, type MouseEvent } from 'react'
-import type { Desenho } from '../../lib/arquitetura/desenho'
+import type { Desenho, SetaDesenhada } from '../../lib/arquitetura/desenho'
 import { CARTAO } from '../../lib/arquitetura/grade'
+import { Bolinha, type PropsDaBolinha } from './Bolinha'
 import { Cartao } from './Cartao'
 import { cartaoPeloTeclado, vistaQueMostra } from './cartoes'
 import { useCanvas } from './contexto'
-import { chavesDosNos, elementosDoDesenho, type ArestaDoMapa, type NoDoMapa } from './elementos'
+import { arestaDaSeta, chavesDosNos, elementosDoDesenho, type ArestaDoMapa, type NoDoMapa } from './elementos'
 import { Quadro } from './Quadro'
 import { PONTA, PONTA_ACESA, PONTA_FORTE, Seta } from './Seta'
 import { Zona } from './Zona'
@@ -47,16 +50,34 @@ const ENQUADRAR: FitViewOptions = { padding: 0.15, maxZoom: 1 }
 const andando = (ms: number) => (window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : ms)
 const enquadrarAndando = (): FitViewOptions => ({ ...ENQUADRAR, duration: andando(300) })
 
-export function Grafo({ desenho }: { desenho: Desenho }) {
+/** O modo fluxo no mapa: a bolinha, a seta provisória do passo (se ele não tem caminho pelas setas) e o cartão dele. */
+export interface FluxoNoGrafo extends PropsDaBolinha {
+  provisoria: SetaDesenhada | null
+  /** O cartão do passo atual, que fica à vista. */
+  cartao: string
+}
+
+interface Props {
+  desenho: Desenho
+  fluxo: FluxoNoGrafo | null
+}
+
+export function Grafo(props: Props) {
   return (
     <ReactFlowProvider>
-      <Prancheta desenho={desenho} />
+      <Prancheta {...props} />
     </ReactFlowProvider>
   )
 }
 
-function Prancheta({ desenho }: { desenho: Desenho }) {
-  const { nos, arestas } = useMemo(() => elementosDoDesenho(desenho), [desenho])
+function Prancheta({ desenho, fluxo }: Props) {
+  const elementos = useMemo(() => elementosDoDesenho(desenho), [desenho])
+  const { nos } = elementos
+  const provisoria = fluxo?.provisoria ?? null
+  const arestas = useMemo(
+    () => (provisoria ? [...elementos.arestas, arestaDaSeta(provisoria, true)] : elementos.arestas),
+    [elementos, provisoria],
+  )
   const { fitView } = useReactFlow()
 
   // O primeiro enquadrar é o `fitView` do ReactFlow; depois, só quando entra ou sai um nó.
@@ -81,7 +102,8 @@ function Prancheta({ desenho }: { desenho: Desenho }) {
     e.preventDefault()
     escolher(chave)
   }
-  useMostrarEscolhido(desenho, escolhido)
+  useMostrarCartao(desenho, escolhido)
+  useMostrarCartao(desenho, fluxo?.cartao ?? null)
 
   return (
     <ReactFlow<NoDoMapa, ArestaDoMapa>
@@ -97,6 +119,8 @@ function Prancheta({ desenho }: { desenho: Desenho }) {
       deleteKeyCode={null}
       selectionKeyCode={null}
       multiSelectionKeyCode={null}
+      // Arrastar já move o mapa; o espaço é do modo fluxo (pausa e continua), e o React Flow o seguraria.
+      panActivationKeyCode={null}
       zoomOnDoubleClick={false}
       onDoubleClick={enquadrarPeloFundo}
       onPaneClick={() => escolher(null)}
@@ -112,26 +136,27 @@ function Prancheta({ desenho }: { desenho: Desenho }) {
       <Pontas />
       <Background variant={BackgroundVariant.Dots} gap={24} size={1.6} color="var(--linha)" />
       <Controles />
+      {fluxo && <Bolinha {...fluxo} />}
     </ReactFlow>
   )
 }
 
 /**
- * O cartão escolhido inteiro na vista: quando ele muda e quando a área do mapa muda de tamanho (a gaveta que abre
- * estreita o mapa depois do clique). A câmera anda o mínimo, sem mudar o zoom.
+ * O cartão inteiro na vista (o escolhido, o do passo do fluxo): quando ele muda e quando a área do mapa muda de
+ * tamanho (a gaveta que abre estreita o mapa depois do clique). A câmera anda o mínimo, sem mudar o zoom.
  */
-function useMostrarEscolhido(desenho: Desenho, escolhido: string | null) {
+function useMostrarCartao(desenho: Desenho, chave: string | null) {
   const { getViewport, setViewport } = useReactFlow()
   const largura = useStore((s) => s.width)
   const altura = useStore((s) => s.height)
   useEffect(() => {
-    const cartao = desenho.cartoes.find((c) => c.chave === escolhido)
+    const cartao = desenho.cartoes.find((c) => c.chave === chave)
     if (!cartao) return
     const vista = vistaQueMostra({ x: cartao.x, y: cartao.y, ...CARTAO }, getViewport(), { largura, altura })
     if (vista) void setViewport(vista, { duration: andando(300) })
-    // O desenho que recarrega (o mesmo cartão em outro lugar) não mexe na câmera: só a escolha e o tamanho da área.
+    // O desenho que recarrega (o mesmo cartão em outro lugar) não mexe na câmera: só o cartão e o tamanho da área.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [escolhido, largura, altura])
+  }, [chave, largura, altura])
 }
 
 /** As pontas das setas: a de sempre na cor do traço, a da seta realçada um tom acima e a da acesa no destaque. */

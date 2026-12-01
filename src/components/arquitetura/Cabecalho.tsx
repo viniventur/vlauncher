@@ -1,5 +1,5 @@
 // O cabeçalho do canvas: a capa (ou o mosaico do subgrupo), o nome e onde, o resumo e de quando é o arquivo. À
-// direita, o fechar; as tarefas seguintes põem antes dele o menu Fluxos, o Claude Code e o abrir o arquivo.
+// direita, as ações (o menu Fluxos) e o fechar.
 
 import { X } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
@@ -15,9 +15,11 @@ interface Props {
   arquivo: string
   /** A data do arquivo, em milissegundos. */
   modificado: number | null
+  /** O que vem antes do fechar: o menu Fluxos. */
+  acoes?: ReactNode
 }
 
-export function Cabecalho({ capa, nome, local, linha, arquivo, modificado }: Props) {
+export function Cabecalho({ capa, nome, local, linha, arquivo, modificado, acoes }: Props) {
   const abrirArquitetura = useUi((s) => s.abrirArquitetura)
   const agora = useAgora()
   return (
@@ -35,6 +37,7 @@ export function Cabecalho({ capa, nome, local, linha, arquivo, modificado }: Pro
         </p>
       </div>
       <div className="-mr-3 flex shrink-0 items-center gap-2 self-start">
+        {acoes}
         <button className="icone-botao" onClick={() => abrirArquitetura(null)} aria-label="Fechar a arquitetura" title="Fechar (Esc)">
           <X className="size-5" />
         </button>

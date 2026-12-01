@@ -63,11 +63,13 @@ interface PropsMenu {
   /** A pergunta em cima das opções. */
   titulo?: string
   lado?: 'esquerda' | 'direita'
+  /** Classes a mais na caixa do menu (a largura, por exemplo). */
+  className?: string
 }
 
-export function Menu({ itens, gatilho, titulo, lado = 'direita' }: PropsMenu) {
+export function Menu({ itens, gatilho, titulo, lado = 'direita', className = '' }: PropsMenu) {
   return (
-    <Flutuante gatilho={gatilho} lado={lado} className="min-w-56 py-1.5">
+    <Flutuante gatilho={gatilho} lado={lado} className={`min-w-56 py-1.5 ${className}`}>
       {(fechar) => (
         <ul role="menu" aria-label={titulo}>
           {titulo && (

@@ -94,6 +94,9 @@ export interface OpcoesDoDesenho {
 export const chaveDe = (appId: string, id: string) => `${appId}:${id}`
 export const chaveDoQuadro = (appId: string) => `quadro:${appId}`
 
+/** O trecho invisível do quadro de um app para um cartão dele (ver `caminhoNoDesenho`): não tem seta. */
+export const porDentro = (aresta: string) => aresta.startsWith('dentro:')
+
 /** A folga em volta do conteúdo de cada quadro e a faixa do título, em cima dele. */
 export const FOLGA_DO_QUADRO = 32
 export const FAIXA_DO_QUADRO = 44

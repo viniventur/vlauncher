@@ -9,7 +9,8 @@ export type NoDoCartao = Node<{ cartao: CartaoDesenhado }, 'cartao'>
 export type NoDaZona = Node<{ zona: ZonaDesenhada }, 'zona'>
 export type NoDoQuadro = Node<{ quadro: QuadroDesenhado }, 'quadro'>
 export type NoDoMapa = NoDoCartao | NoDaZona | NoDoQuadro
-export type ArestaDoMapa = Edge<{ seta: SetaDesenhada }, 'seta'>
+/** Uma seta do desenho ou, no modo fluxo, a provisória de um passo sem caminho pelas setas. */
+export type ArestaDoMapa = Edge<{ seta: SetaDesenhada; provisoria?: boolean }, 'seta'>
 
 /**
  * A camada de cada coisa: o quadro embaixo, depois a zona e o cartão em cima. A seta fica na camada da zona e,
@@ -60,23 +61,26 @@ export function elementosDoDesenho(desenho: Desenho): { nos: NoDoMapa[]; arestas
       domAttributes: { 'aria-roledescription': 'componente' },
     }),
   )
-  const arestas = desenho.setas.map(
-    (seta): ArestaDoMapa => ({
-      id: seta.chave,
-      type: 'seta',
-      source: seta.de,
-      target: seta.para,
-      sourceHandle: `s-${seta.saida}`,
-      targetHandle: `t-${seta.entrada}`,
-      zIndex: CAMADA.seta,
-      data: { seta },
-      selectable: false,
-      focusable: false,
-      deletable: false,
-      reconnectable: false,
-    }),
-  )
+  const arestas = desenho.setas.map((seta) => arestaDaSeta(seta))
   return { nos: [...quadros, ...zonas, ...cartoes], arestas }
+}
+
+/** A aresta de uma seta, saindo e chegando pelas alças dos lados que o desenho deu. */
+export function arestaDaSeta(seta: SetaDesenhada, provisoria = false): ArestaDoMapa {
+  return {
+    id: seta.chave,
+    type: 'seta',
+    source: seta.de,
+    target: seta.para,
+    sourceHandle: `s-${seta.saida}`,
+    targetHandle: `t-${seta.entrada}`,
+    zIndex: CAMADA.seta,
+    data: provisoria ? { seta, provisoria } : { seta },
+    selectable: false,
+    focusable: false,
+    deletable: false,
+    reconnectable: false,
+  }
 }
 
 /** O conjunto das chaves dos nós, em qualquer ordem: quando ele muda, o canvas enquadra o mapa de novo. */

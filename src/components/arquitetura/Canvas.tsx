@@ -1,7 +1,9 @@
 // O canvas da arquitetura, em tela cheia por cima da galeria e dos painéis: o mapa de um app, ou os mapas dos apps
 // de um subgrupo juntos, um quadro por app. Carrega sob demanda (src/components/Arquitetura.tsx), com o React Flow
 // e o CSS dele. Clicar num cartão abre a gaveta dele à direita; o mouse sobre um cartão realça as setas dele; o que
-// está rodando acende (o useVivo). O Esc fecha o que está por cima: a gaveta e, sem ela, o canvas.
+// está rodando acende (o useVivo). O menu Fluxos (ou o ▶ da gaveta) entra no modo fluxo (o useFluxo): a bolinha anda
+// pelas setas, o cartão do passo acende e a barra embaixo diz o passo. O Esc fecha o que está por cima: a gaveta, o
+// modo fluxo e, sem eles, o canvas.
 
 import '@xyflow/react/dist/base.css'
 import '../../styles/arquitetura.css'
@@ -15,12 +17,16 @@ import type { App, Config, Grupo, Subgrupo } from '../../lib/tipos'
 import { useUi, type AlvoDaArquitetura } from '../../lib/ui'
 import { Capa } from '../Capa'
 import { Mosaico } from '../Mosaico'
+import { BarraDoFluxo } from './BarraDoFluxo'
 import { Cabecalho } from './Cabecalho'
 import { setasDoCartao } from './cartoes'
 import { ContextoDoCanvas, type EstadoDoCanvas } from './contexto'
+import { pausadoNoPasso } from './fluxo'
 import { Gaveta } from './Gaveta'
-import { Grafo } from './Grafo'
+import { Grafo, type FluxoNoGrafo } from './Grafo'
 import { CARREGANDO, appDoRepositorio, entradasDoDesenho, lugarNoMapa, situacaoDoApp, type Situacao } from './mapas'
+import { MenuDosFluxos } from './MenuDosFluxos'
+import { useFluxo } from './useFluxo'
 import { useMapas } from './useMapas'
 import { useVivo } from './useVivo'
 
@@ -77,32 +83,66 @@ function Conteudo({ alvo }: { alvo: AlvoDaArquitetura }) {
     [apps, alvo, mapas, config],
   )
   const vivo = useVivo(desenho, pastas)
+  // O modo fluxo; o `?fluxo=&passo=` do modo de exemplo já abre nele, pausado.
+  const [fluxoInicial] = useState(() => (alvo.fluxo ? pausadoNoPasso(alvo.fluxo.chave, alvo.fluxo.passo) : null))
+  const modoFluxo = useFluxo(desenho, fluxoInicial, !algumDialogo)
+  const { estado: noFluxo, fluxo, viagem, pouso, destaque, despachar, ver, chegar } = modoFluxo
 
   // O cartão escolhido (o da gaveta) e o que está sob o mouse. O que sumiu do arquivo deixa de contar.
   const [escolhido, escolher] = useState<string | null>(alvo.cartao ?? null)
   const [sobre, passar] = useState<string | null>(null)
   const existe = (chave: string | null) => (chave !== null && desenho.cartoes.some((c) => c.chave === chave) ? chave : null)
   const cartaoEscolhido = desenho.cartoes.find((c) => c.chave === escolhido) ?? null
-  // O realce: as setas do cartão sob o mouse e, sem ele, as do escolhido, enquanto a gaveta está aberta.
-  const emFoco = existe(sobre) ?? cartaoEscolhido?.chave ?? null
+  // O realce: as setas do cartão sob o mouse e, sem ele, as do escolhido, enquanto a gaveta está aberta. No modo
+  // fluxo, nenhum: quem acende é o fluxo.
+  const emFoco = noFluxo ? null : (existe(sobre) ?? cartaoEscolhido?.chave ?? null)
   const realcadas = useMemo(() => (emFoco === null ? null : setasDoCartao(desenho, emFoco)), [desenho, emFoco])
   const contexto = useMemo<EstadoDoCanvas>(
-    () => ({ estados: vivo.estados, acesas: vivo.acesas, escolhido: cartaoEscolhido?.chave ?? null, realcadas, escolher, passar }),
-    [vivo, cartaoEscolhido, realcadas],
+    () => ({
+      estados: vivo.estados,
+      acesas: vivo.acesas,
+      escolhido: cartaoEscolhido?.chave ?? null,
+      realcadas,
+      fluxo: destaque,
+      escolher,
+      passar,
+      verFluxo: ver,
+    }),
+    [vivo, cartaoEscolhido, realcadas, destaque, ver],
   )
 
-  // O Esc fecha o que está por cima: a gaveta e, sem ela, o canvas. Com um diálogo ou a busca abertos, o Esc é deles.
+  // O Esc fecha o que está por cima: a gaveta, o modo fluxo e, sem eles, o canvas. Com um diálogo ou a busca abertos,
+  // o Esc é deles.
   const comGaveta = cartaoEscolhido !== null
+  const comFluxo = noFluxo !== null
   useEffect(() => {
     if (algumDialogo) return
     const tecla = (e: KeyboardEvent) => {
       if (e.key !== 'Escape' || e.defaultPrevented) return
       if (comGaveta) escolher(null)
+      else if (comFluxo) despachar({ tipo: 'sair' })
       else abrirArquitetura(null)
     }
     window.addEventListener('keydown', tecla)
     return () => window.removeEventListener('keydown', tecla)
-  }, [algumDialogo, comGaveta, abrirArquitetura])
+  }, [algumDialogo, comGaveta, comFluxo, despachar, abrirArquitetura])
+
+  // O que o Grafo precisa do modo fluxo: a bolinha, a seta provisória e o cartão do passo.
+  const fluxoNoGrafo: FluxoNoGrafo | null =
+    noFluxo && fluxo && viagem && pouso
+      ? {
+          fluxo: noFluxo.chave,
+          passo: noFluxo.passo,
+          viajando: noFluxo.viajando,
+          pausado: noFluxo.pausado,
+          trechos: viagem.trechos,
+          pouso,
+          chegar,
+          provisoria: viagem.provisoria,
+          cartao: fluxo.passos[noFluxo.passo]!.em,
+        }
+      : null
+  const menu = <MenuDosFluxos fluxos={desenho.fluxos} ver={ver} />
 
   if (!aberto) {
     return (
@@ -127,6 +167,7 @@ function Conteudo({ alvo }: { alvo: AlvoDaArquitetura }) {
         linha={mapa.ultimaBoa?.resumo}
         arquivo={ARQUIVO_DO_MAPA}
         modificado={mapa.modificado}
+        acoes={menu}
       />
     )
   } else {
@@ -142,6 +183,7 @@ function Conteudo({ alvo }: { alvo: AlvoDaArquitetura }) {
         linha={naOrdem.map((a) => a.nome).join(' · ')}
         arquivo={`${ARQUIVO_DO_MAPA} de cada app`}
         modificado={datas.length > 0 ? Math.max(...datas) : null}
+        acoes={menu}
       />
     )
   }
@@ -156,7 +198,10 @@ function Conteudo({ alvo }: { alvo: AlvoDaArquitetura }) {
       <div className="flex min-h-0 flex-1">
         <div className="relative min-w-0 flex-1">
           <Corpo situacao={situacao} pasta={aberto.tipo === 'app' ? lugarNoMapa(aberto.app, alvo).pasta : ''} vazio={vazio}>
-            <Grafo desenho={desenho} />
+            <Grafo desenho={desenho} fluxo={fluxoNoGrafo} />
+            {noFluxo && fluxo && (
+              <BarraDoFluxo nome={fluxo.nome} estado={noFluxo} total={modoFluxo.total} texto={modoFluxo.texto} despachar={despachar} />
+            )}
           </Corpo>
         </div>
         {cartaoEscolhido && pastaDaGaveta !== undefined && (

@@ -1,9 +1,10 @@
 // A gaveta do cartão escolhido, à direita, dentro do canvas: o ícone, o nome e o papel; o estado ao vivo e, rodando
 // com porta, o endereço; a descrição; as tecnologias; as pastas, que abrem no VS Code (na pasta de onde o mapa veio);
-// o endereço de fora; quem ele chama e quem o chama (clicar escolhe aquele cartão); e os fluxos que passam por ele.
-// O ✕, o Esc ou um clique no fundo do mapa fecham. Num quadro, a pasta é a do app do cartão.
+// o endereço de fora; quem ele chama e quem o chama (clicar escolhe aquele cartão); e os fluxos que passam por ele,
+// cada um com o ▶, que o percorre no mapa. O ✕, o Esc ou um clique no fundo do mapa fecham. Num quadro, a pasta é a
+// do app do cartão.
 
-import { ArrowUpRight, Code, ExternalLink, X } from 'lucide-react'
+import { ArrowUpRight, Code, ExternalLink, Play, X } from 'lucide-react'
 import { createElement, useLayoutEffect, useMemo, useRef, type ReactNode } from 'react'
 import { api } from '../../lib/api'
 import type { CartaoDesenhado, Desenho } from '../../lib/arquitetura/desenho'
@@ -27,7 +28,7 @@ const LINHA = 'flex w-full items-center gap-2.5 rounded-lg px-2 py-1.5 text-left
 
 export function Gaveta({ cartao, desenho, pasta }: Props) {
   const { chave, componente, referencia } = cartao
-  const { estados, escolher } = useCanvas()
+  const { estados, escolher, verFluxo } = useCanvas()
   const abrirArquitetura = useUi((s) => s.abrirArquitetura)
   const estado = estados[chave] ?? null
   const { chama, chamadoPor } = useMemo(() => vizinhos(desenho, chave), [desenho, chave])
@@ -142,13 +143,15 @@ export function Gaveta({ cartao, desenho, pasta }: Props) {
           </Parte>
         )}
 
-        {/* O ▶ de cada fluxo, que o percorre no mapa, vem com o modo fluxo. */}
         {fluxos.length > 0 && (
           <Parte titulo="Fluxos">
-            <ul className="grid gap-1">
+            <ul className="-mx-2 grid text-apoio">
               {fluxos.map((f) => (
-                <li key={f.chave} className="text-apoio">
-                  {f.nome}
+                <li key={f.chave}>
+                  <button className={`${LINHA} group`} onClick={() => verFluxo(f.chave)} title="Ver o fluxo passo a passo no mapa">
+                    <Play className="size-4 text-texto-3 group-hover:text-texto" />
+                    <span className="min-w-0 flex-1 truncate">{f.nome}</span>
+                  </button>
                 </li>
               ))}
             </ul>

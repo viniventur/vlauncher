@@ -1,7 +1,7 @@
 // Um componente do mapa: o ícone num ladrilho de tinta, o nome na serifa e o papel embaixo; no canto, o ponto do
 // estado ao vivo. Clicar escolhe o cartão (a gaveta abre nele, e ele ganha o contorno de tinta); o mouse em cima
 // realça as setas dele. O cartão que é o mapa de outro repositório fica tracejado, com "↗ em <repositório>", que
-// abre o mapa daquele app.
+// abre o mapa daquele app. No modo fluxo, o cartão do passo acende no destaque, e os que o fluxo não usa esmaecem.
 
 import type { NodeProps } from '@xyflow/react'
 import { ArrowUpRight } from 'lucide-react'
@@ -16,8 +16,10 @@ import { Ponto } from './Ponto'
 export function Cartao({ data }: NodeProps<NoDoCartao>) {
   const { chave, componente, referencia } = data.cartao
   const abrirArquitetura = useUi((s) => s.abrirArquitetura)
-  const { estados, escolhido, escolher, passar } = useCanvas()
+  const { estados, escolhido, fluxo, escolher, passar } = useCanvas()
   const estado = estados[chave] ?? null
+  let noFluxo = ''
+  if (fluxo) noFluxo = fluxo.aceso === chave ? 'passo-do-fluxo' : fluxo.cartoes.has(chave) ? '' : 'fora-do-fluxo'
   const nome = useRef<HTMLParagraphElement>(null)
   // O nome comprido ganha a segunda linha, e o papel fica com uma: os dois cabem nos 96 px do cartão.
   const nomeEmDuas = useQuebrou(nome)
@@ -28,7 +30,7 @@ export function Cartao({ data }: NodeProps<NoDoCartao>) {
       {/* O botão, para o teclado e o leitor de tela, é o nó do React Flow em volta (elementos.ts): aqui, o mouse. */}
       <div
         role="presentation"
-        className={`cartao-arquitetura pointer-events-auto relative flex size-full cursor-pointer items-center gap-3.5 rounded-xl border bg-elevada py-3 pr-4 pl-3.5 ${referencia ? 'referencia border-dashed' : 'border-linha'} ${escolhido === chave ? 'escolhido' : ''}`}
+        className={`cartao-arquitetura pointer-events-auto relative flex size-full cursor-pointer items-center gap-3.5 rounded-xl border bg-elevada py-3 pr-4 pl-3.5 ${referencia ? 'referencia border-dashed' : 'border-linha'} ${escolhido === chave ? 'escolhido' : ''} ${noFluxo}`}
         onClick={() => escolher(chave)}
         onMouseEnter={() => passar(chave)}
         onMouseLeave={() => passar(null)}

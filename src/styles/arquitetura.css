@@ -48,7 +48,10 @@
 /* O mouse em cima firma a borda; o cartão escolhido (o da gaveta) ganha o contorno de tinta, de 2 px (o ciano fica
    para o que roda e para o fluxo). */
 .cartao-arquitetura {
-  transition: border-color 150ms var(--ease-quart);
+  transition:
+    border-color 150ms var(--ease-quart),
+    box-shadow 200ms var(--ease-quart),
+    opacity 200ms var(--ease-quart);
 }
 .cartao-arquitetura:hover {
   border-color: color-mix(in oklch, var(--texto) 45%, var(--linha));
@@ -166,9 +169,92 @@
   outline-offset: -1px;
 }
 
+/* ============================================================================
+   O modo fluxo: a requisição andando pelos cartões. O ciano é dele, que é o que se mexe: o cartão do passo, as
+   setas do passo e a bolinha. O que o fluxo não usa esmaece.
+   ========================================================================== */
+
+/* O cartão do passo acende: o contorno no destaque, com um anel suave e um brilho embaixo. Vem depois do escolhido
+   (a gaveta), e ganha dele. */
+.cartao-arquitetura.passo-do-fluxo {
+  border-color: var(--destaque);
+  box-shadow:
+    0 0 0 1px var(--destaque),
+    0 0 0 6px color-mix(in oklch, var(--destaque) 16%, transparent),
+    0 8px 24px -6px color-mix(in oklch, var(--destaque) 45%, transparent);
+}
+.cartao-arquitetura.fora-do-fluxo {
+  opacity: 0.35;
+}
+
+/* As setas do passo atual: o traço e os pontinhos no destaque, um pouco mais grossos. As outras esmaecem como no
+   realce. */
+.seta-arquitetura.do-fluxo .seta-traco {
+  stroke: var(--destaque);
+  stroke-width: 2.25;
+}
+.seta-arquitetura.do-fluxo .seta-pontinhos {
+  stroke: var(--destaque);
+}
+.rotulo-da-seta.do-fluxo {
+  color: var(--texto);
+}
+
+/* A seta provisória (o passo sem caminho pelas setas): um tracejado mais aberto que o das setas tracejadas do mapa,
+   no mesmo período de 12, para o traço andar sem pulo. */
+.seta-traco.tracejada.provisoria {
+  stroke-dasharray: 4 8;
+}
+
+/* A bolinha: o ciano com um anel do fundo (para descolar da seta acesa por onde ela anda) e um halo suave que
+   pulsa. O offset-path (o caminho da seta) e o offset-distance vêm da Bolinha; ela só aparece depois de posta. */
+.bolinha-do-fluxo {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 10;
+  width: 12px;
+  height: 12px;
+  border-radius: 999px;
+  background: var(--destaque);
+  box-shadow:
+    0 0 0 2px var(--fundo),
+    0 0 14px 3px color-mix(in oklch, var(--destaque) 55%, transparent);
+  offset-anchor: 50% 50%;
+  offset-rotate: 0deg;
+  pointer-events: none;
+  opacity: 0;
+}
+.bolinha-do-fluxo[data-posta] {
+  opacity: 1;
+}
+.bolinha-do-fluxo::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--destaque);
+  animation: pulso 2.4s var(--ease-expo) infinite;
+}
+
+/* A barra do fluxo: uma sombra discreta, para flutuar sobre o mapa; os botões das pontas apagam no começo e no fim. */
+.barra-do-fluxo {
+  box-shadow: 0 6px 20px -8px color-mix(in oklch, var(--color-tinta-1) 35%, transparent);
+}
+.barra-do-fluxo .icone-botao:disabled {
+  opacity: 0.35;
+  cursor: default;
+  background: transparent;
+  color: var(--texto-2);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .seta-traco.tracejada,
   .seta-pontinhos {
     animation: none;
+  }
+  /* Sem animação, o halo da bolinha não pulsa. */
+  .bolinha-do-fluxo::after {
+    display: none;
   }
 }

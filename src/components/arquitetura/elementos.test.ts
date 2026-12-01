@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { desenhar, type EntradaDoDesenho } from '../../lib/arquitetura/desenho'
 import { MAPA_DA_API, MAPA_DA_LOJA } from '../../lib/arquitetura/exemplos'
 import { CARTAO } from '../../lib/arquitetura/grade'
-import { CAMADA, chavesDosNos, elementosDoDesenho } from './elementos'
+import { CAMADA, arestaDaSeta, chavesDosNos, elementosDoDesenho } from './elementos'
 
 const loja: EntradaDoDesenho = { appId: 'a1', nome: 'loja-online', local: 'main', repositorio: 'loja-online', mapa: MAPA_DA_LOJA }
 const api: EntradaDoDesenho = { appId: 'a2', nome: 'api-pagamentos', local: 'main', repositorio: 'api-pagamentos', mapa: MAPA_DA_API }
@@ -52,6 +52,20 @@ describe('os nós e as arestas do canvas', () => {
     const { nos, arestas } = elementosDoDesenho(desenhar([loja, api], { quadros: true }))
     expect(nos.some((n) => n.id === 'a1:pagamentos')).toBe(false)
     expect(arestas.find((a) => a.source === 'a1:navegador' && a.target === 'a2:nginx')).toBeDefined()
+  })
+
+  it('a seta provisória do fluxo é uma aresta como as outras, marcada', () => {
+    const provisoria = { chave: 'provisoria:a2:pular:1', de: 'a2:fila', para: 'a2:nginx', tracejada: true, saida: 'left', entrada: 'right' } as const
+    expect(arestaDaSeta(provisoria, true)).toMatchObject({
+      id: 'provisoria:a2:pular:1',
+      type: 'seta',
+      source: 'a2:fila',
+      target: 'a2:nginx',
+      sourceHandle: 's-left',
+      targetHandle: 't-right',
+      data: { seta: provisoria, provisoria: true },
+    })
+    expect(arestaDaSeta(provisoria).data).toEqual({ seta: provisoria })
   })
 
   it('o conjunto das chaves não depende da ordem', () => {
