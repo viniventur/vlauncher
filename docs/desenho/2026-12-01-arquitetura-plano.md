@@ -435,9 +435,11 @@ grande demais, pasta sumiu).
 
 - O menu **Fluxos**; escolher um entra no modo fluxo: o resto esmaece, o cartão do passo acende, a barra
   embaixo ("2 de 7 · texto", ◀, ⏸/▶, ▶, ✕; no fim, "Ver de novo").
-- A viagem: os trechos de `caminho` entre o passo anterior e o atual; sem caminho, uma seta provisória
-  tracejada. A bolinha (`ViewportPortal`, `offset-path` com o caminho registrado pela seta) anda cada trecho
-  em `VIAGEM_POR_TRECHO_MS`, do fim para o começo quando `volta`; depois espera `tempoNoPasso(texto)`.
+- A viagem: os trechos de `caminhoNoDesenho` (do `desenho.ts`) entre o passo anterior e o atual; sem
+  caminho, uma seta provisória tracejada. A bolinha (`ViewportPortal`, `offset-path` com o caminho
+  registrado pela seta) anda cada trecho em `VIAGEM_POR_TRECHO_MS`, do fim para o começo quando `volta`;
+  um trecho `dentro:` (do quadro para um cartão do mesmo app, no mapa juntado) não tem seta: a bolinha
+  pula, sem viagem. Depois espera `tempoNoPasso(texto)`.
 - O teclado: espaço pausa, ← e → andam um passo, Esc sai; o mouse sobre a barra segura o passo. Sem
   animação (`prefers-reduced-motion`), sem a viagem.
 
