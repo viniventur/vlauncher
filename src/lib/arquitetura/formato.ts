@@ -1,0 +1,68 @@
+// O formato do docs/arquitetura.json, que o Claude Code escreve e o vlauncher só lê.
+export const VERSAO_DO_MAPA = 1
+export const ARQUIVO_DO_MAPA = 'docs/arquitetura.json'
+
+export interface Zona {
+  id: string
+  nome: string
+  icone?: string
+}
+
+export interface Vivo {
+  servico?: string
+  porta?: number
+}
+
+export interface Componente {
+  id: string
+  nome: string
+  papel?: string
+  icone?: string
+  zona?: string
+  coluna?: number
+  linha?: number
+  descricao?: string
+  tecnologias?: string[]
+  pastas?: string[]
+  url?: string
+  vivo?: Vivo
+  repositorio?: string
+}
+
+export interface Ligacao {
+  de: string
+  para: string
+  rotulo?: string
+  tracejada?: boolean
+}
+
+export interface Passo {
+  em: string
+  texto: string
+  segue?: string
+}
+
+export interface Fluxo {
+  id: string
+  nome: string
+  passos: Passo[]
+}
+
+export interface Mapa {
+  versao: number
+  nome?: string
+  resumo?: string
+  conferido?: string
+  entrada?: string
+  zonas: Zona[]
+  componentes: Componente[]
+  ligacoes: Ligacao[]
+  fluxos: Fluxo[]
+}
+
+export interface Problema {
+  tipo: 'erro' | 'aviso'
+  texto: string
+}
+
+export const temErro = (problemas: Problema[]) => problemas.some((p) => p.tipo === 'erro')
