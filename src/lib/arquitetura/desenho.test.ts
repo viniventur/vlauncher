@@ -111,6 +111,8 @@ const lojaInfra = () =>
     fluxos: [],
   })
 const aviso = (texto: string) => ({ tipo: 'aviso', texto })
+/** No mapa juntado, o aviso leva o app cujo mapa precisa mudar. */
+const avisoDe = (appId: string, texto: string) => ({ tipo: 'aviso', texto, appId })
 
 describe('desenhar um mapa só', () => {
   it('põe o app na frente das chaves e os cartões nas posições da grade', () => {
@@ -311,8 +313,9 @@ describe('desenhar o mapa juntado', () => {
       { chave: 'seta:front:1', de: 'front:celular', para: 'quadro:api', saida: 'right', entrada: 'left' },
     ])
     expect(d.problemas).toEqual([
-      aviso('loja-front: loja-api não diz a entrada: a seta de Navegador chega no quadro'),
-      aviso('loja-front: loja-api não diz a entrada: a seta de Celular chega no quadro'),
+      // O aviso é da API: é o mapa dela que precisa dizer a entrada.
+      avisoDe('api', 'loja-api: O mapa não diz a entrada: a seta de Navegador, de loja-front, chega no quadro'),
+      avisoDe('api', 'loja-api: O mapa não diz a entrada: a seta de Celular, de loja-front, chega no quadro'),
     ])
   })
 
@@ -510,7 +513,7 @@ describe('o caminho dos fluxos pelos quadros', () => {
       aviso('No fluxo Gravar, não há caminho de Postgres até Fila'),
     ])
     expect(desenhar([lojaFront(), lojaApi(comFila)], { quadros: true }).problemas).toEqual([
-      aviso('loja-api: No fluxo Gravar, não há caminho de Postgres até Fila'),
+      avisoDe('api', 'loja-api: No fluxo Gravar, não há caminho de Postgres até Fila'),
     ])
   })
 
@@ -559,7 +562,7 @@ describe('os problemas do desenho', () => {
       aviso('"postgres" e "redis" estão na mesma célula (2, 0)'),
     ])
     expect(desenhar([lojaFront(), lojaApi(colidindo)], { quadros: true }).problemas).toEqual([
-      aviso('loja-api: "postgres" e "redis" estão na mesma célula (2, 0)'),
+      avisoDe('api', 'loja-api: "postgres" e "redis" estão na mesma célula (2, 0)'),
     ])
   })
 
@@ -579,7 +582,7 @@ describe('os problemas do desenho', () => {
       { em: 'api:nginx', texto: 'O pedido vai para a API.' },
       { em: 'api:nginx', texto: 'A API responde.' },
     ])
-    expect(d.problemas).toEqual([aviso('loja-front: O fluxo Fechar a compra segue "pagar", que não existe no mapa de loja-api')])
+    expect(d.problemas).toEqual([avisoDe('front', 'loja-front: O fluxo Fechar a compra segue "pagar", que não existe no mapa de loja-api')])
   })
 
   it('avisa do segue que volta para o próprio fluxo e para ali, sem laço infinito', () => {
@@ -599,8 +602,8 @@ describe('os problemas do desenho', () => {
       ],
     ])
     expect(d.problemas).toEqual([
-      aviso('loja-front: O fluxo Fechar a compra volta para ele mesmo pelo segue'),
-      aviso('loja-api: O fluxo Criar o pedido volta para ele mesmo pelo segue'),
+      avisoDe('front', 'loja-front: O fluxo Fechar a compra volta para ele mesmo pelo segue'),
+      avisoDe('api', 'loja-api: O fluxo Criar o pedido volta para ele mesmo pelo segue'),
     ])
   })
 
@@ -608,7 +611,7 @@ describe('os problemas do desenho', () => {
     // O criar-pedido segue para um "agradecer" que a loja não tem. Ele é expandido sozinho e dentro do
     // "Fechar a compra"; o aviso sai uma vez.
     const d = desenhar([lojaFront(mapaDaLoja({ entrada: 'navegador' })), lojaApi(mapaQueVolta('agradecer'))], { quadros: true })
-    expect(d.problemas).toEqual([aviso('loja-api: O fluxo Criar o pedido segue "agradecer", que não existe no mapa de loja-front')])
+    expect(d.problemas).toEqual([avisoDe('api', 'loja-api: O fluxo Criar o pedido segue "agradecer", que não existe no mapa de loja-front')])
   })
 
   it('avisa do passo sem caminho pelas setas, com o nome do componente ou do app', () => {
@@ -618,8 +621,8 @@ describe('os problemas do desenho', () => {
       aviso('No fluxo Fechar a compra, não há caminho de API da loja até Navegador'),
     ])
     expect(desenhar([lojaFront(semSetas), lojaApi(null)], { quadros: true }).problemas).toEqual([
-      aviso('loja-front: No fluxo Fechar a compra, não há caminho de Navegador até loja-api'),
-      aviso('loja-front: No fluxo Fechar a compra, não há caminho de loja-api até Navegador'),
+      avisoDe('front', 'loja-front: No fluxo Fechar a compra, não há caminho de Navegador até loja-api'),
+      avisoDe('front', 'loja-front: No fluxo Fechar a compra, não há caminho de loja-api até Navegador'),
     ])
   })
 })

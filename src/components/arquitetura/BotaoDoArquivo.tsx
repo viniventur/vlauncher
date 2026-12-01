@@ -6,15 +6,24 @@ import { ARQUIVO_DO_MAPA } from '../../lib/arquitetura/formato'
 import { avisarErro } from '../../lib/avisos'
 import { caminhoNaPasta } from './cartoes'
 
-/** `noMapa`: dentro de um quadro, o clique não arrasta o mapa. */
-export function BotaoDoArquivo({ pasta, pequeno = false, noMapa = false }: { pasta: string; pequeno?: boolean; noMapa?: boolean }) {
+interface Props {
+  pasta: string
+  /** O app, no rótulo: no subgrupo, cada quadro tem o seu botão. */
+  nome?: string
+  pequeno?: boolean
+  /** Dentro de um quadro: o clique não arrasta o mapa. */
+  noMapa?: boolean
+}
+
+export function BotaoDoArquivo({ pasta, nome, pequeno = false, noMapa = false }: Props) {
   const arquivo = caminhoNaPasta(pasta, ARQUIVO_DO_MAPA)
+  const qual = nome ? `o ${ARQUIVO_DO_MAPA} de ${nome}` : `o ${ARQUIVO_DO_MAPA}`
   return (
     <button
       className={`icone-botao ${pequeno ? 'pequeno' : ''} ${noMapa ? 'nodrag nopan pointer-events-auto' : ''}`}
       onClick={() => api.abrirVscode(arquivo).catch(avisarErro)}
-      aria-label="Abrir o arquivo"
-      title={`Abrir o ${ARQUIVO_DO_MAPA} no VS Code`}
+      aria-label={nome ? `Abrir ${qual}` : 'Abrir o arquivo'}
+      title={`Abrir ${qual} no VS Code`}
     >
       <FileCode className={pequeno ? 'size-4' : 'size-[1.15rem]'} />
     </button>

@@ -144,7 +144,8 @@ export function conferirSubgrupo(nome: string, alvos: MapaAConferir[]): Resposta
   const texto = [`Subgrupo ${nome}: ${alvos.map((a) => a.nome).join(', ')}.`, ...blocos].join('\n\n')
   const dados = {
     apps: conferidos.map(({ ok, erro, dados }, i) => ({ app: alvos[i]!.nome, ok, erro: erro ?? null, dados: dados ?? null })),
-    problemas: juntos ?? [],
+    // Sem o appId, que é o id interno do launcher: o nome do app já vai na frente do texto.
+    problemas: (juntos ?? []).map(({ tipo, texto }) => ({ tipo, texto })),
   }
 
   const falhas = conferidos.filter((c) => !c.ok).length

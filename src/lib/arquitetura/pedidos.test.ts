@@ -3,7 +3,7 @@ import { textoDoPedido } from './pedidos'
 
 const VL = 'C:/ferramentas/vl.exe'
 const FIM = `Se a skill não estiver disponível, instale com ${VL} instalar-skill e leia o SKILL.md dela.`
-const PROIBIDOS = /[;"&|<>^%]/
+const PROIBIDOS = /[;"&|<>^%!]/
 
 describe('textoDoPedido', () => {
   it('gerar', () => {
@@ -38,14 +38,15 @@ describe('textoDoPedido', () => {
   })
   it('sem os caracteres proibidos nem espaços repetidos', () => {
     const t = textoDoPedido(
-      { tipo: 'corrigir', problemas: ['campo "nome"; falta & erro | <x> ^ 100%', 'outro'] },
+      { tipo: 'corrigir', problemas: ['campo "nome"; falta & erro | <x> ^ 100%!', 'outro!'] },
       null,
     )
     expect(t).not.toMatch(PROIBIDOS)
     expect(t).not.toMatch(/ {2}/)
-    const a = textoDoPedido({ tipo: 'atualizar', mudaram: ['a;b&c.yml'] }, null)
+    const a = textoDoPedido({ tipo: 'atualizar', mudaram: ['a;b&c.yml', 'ola!mundo.tf'] }, null)
     expect(a).not.toMatch(PROIBIDOS)
     expect(a).toContain('a b c.yml')
+    expect(a).toContain('ola mundo.tf')
   })
   it('os problemas do conferir ficam legíveis: o "; " vira vírgula, e as aspas não deixam espaço antes dela', () => {
     expect(

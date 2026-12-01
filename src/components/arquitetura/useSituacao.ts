@@ -17,8 +17,11 @@ export function useSituacao(mapas: { appId: string; pasta: string; modificado: n
   useEffect(() => {
     const feitas = perguntas.current
     const atuais = JSON.parse(chave) as [string, string, number][]
-    // O arquivo que sumiu esquece a pergunta: se ele voltar, pergunta de novo.
-    for (const appId of feitas.keys()) if (!atuais.some(([id]) => id === appId)) feitas.delete(appId)
+    // O arquivo que sumiu esquece a pergunta e a resposta: se ele voltar, pergunta de novo, sem mostrar a base antiga
+    // enquanto isso.
+    const sumiram = [...feitas.keys()].filter((appId) => !atuais.some(([id]) => id === appId))
+    for (const appId of sumiram) feitas.delete(appId)
+    if (sumiram.length > 0) setSituacoes((s) => Object.fromEntries(Object.entries(s).filter(([appId]) => !sumiram.includes(appId))))
     for (const [appId, pasta, modificado] of atuais) {
       const marca = `${pasta}\n${modificado}`
       if (feitas.get(appId) === marca) continue

@@ -102,14 +102,18 @@ export function situacaoDoApp(mapa: MapaDoApp): Situacao {
 
 /**
  * Os problemas do mapa de um app, sem o nome dele na frente: os do arquivo e os do desenho (no mapa juntado, os que
- * levam o nome dele). O erro do arquivo que não abre fica de fora: quem o mostra é a faixa da leitura, ou a página.
+ * são dele, pelo `appId`; sem ele, pelo nome na frente do texto). O erro do arquivo que não abre fica de fora: quem o
+ * mostra é a faixa da leitura, ou a página.
  */
 export function problemasDoApp(app: App, mapa: MapaDoApp | undefined, desenho: Desenho, juntar: boolean): Problema[] {
   const conferido = mapa?.conferido
   const doArquivo = conferido?.mapa ? conferido.problemas : []
   if (!juntar) return [...doArquivo, ...desenho.problemas]
   const prefixo = `${app.nome}: `
-  const doDesenho = desenho.problemas.flatMap((p) => (p.texto.startsWith(prefixo) ? [{ ...p, texto: p.texto.slice(prefixo.length) }] : []))
+  const doDesenho = desenho.problemas.flatMap(({ appId, ...p }) => {
+    const deste = appId !== undefined ? appId === app.id : p.texto.startsWith(prefixo)
+    return deste ? [{ ...p, texto: p.texto.startsWith(prefixo) ? p.texto.slice(prefixo.length) : p.texto }] : []
+  })
   return [...doArquivo, ...doDesenho]
 }
 

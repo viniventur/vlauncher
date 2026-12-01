@@ -245,7 +245,7 @@ describe('conferirSubgrupo', () => {
     const r = conferirSubgrupo('loja', [doFront(), daApi(comCelulaRepetida)])
     const avisos = [
       'loja-api: "banco" e "fila" estão na mesma célula (2, 0)',
-      'loja-front: loja-api não diz a entrada: a seta de Navegador chega no quadro',
+      'loja-api: O mapa não diz a entrada: a seta de Navegador, de loja-front, chega no quadro',
     ]
     expect(r.ok).toBe(true)
     expect(r.texto).toBe(

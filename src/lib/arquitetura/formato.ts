@@ -63,6 +63,8 @@ export interface Mapa {
 export interface Problema {
   tipo: 'erro' | 'aviso'
   texto: string
+  /** No mapa juntado de um subgrupo, o app cujo mapa precisa mudar (o texto leva o nome dele na frente). */
+  appId?: string
 }
 
 export const temErro = (problemas: Problema[]) => problemas.some((p) => p.tipo === 'erro')

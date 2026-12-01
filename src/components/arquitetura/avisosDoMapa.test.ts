@@ -183,7 +183,7 @@ describe('a faixa de um app sozinho', () => {
 })
 
 describe('a faixa do subgrupo', () => {
-  // A vitrine aponta para a API de cobranças, que não diz a entrada: o aviso é da seta da vitrine.
+  // A vitrine aponta para a API de cobranças, que não diz a entrada: o aviso é da Cobranças, cujo mapa precisa mudar.
   const daVitrine = mapa({
     componentes: [
       { id: 'web', nome: 'Web', coluna: 0, linha: 0 },
@@ -199,15 +199,15 @@ describe('a faixa do subgrupo', () => {
     return avisosDaFaixa(naFaixa, desenho, { ...SEM_NADA, juntar: true })
   }
 
-  it('cada linha leva o nome do app e vale para a pasta dele; os problemas do desenho vão para o app deles', () => {
+  it('cada linha leva o nome do app e vale para a pasta dele; os problemas do desenho vão para o app que precisa mudar', () => {
     const linhas = faixaDoSubgrupo({ f1: bom(daVitrine), b1: bom() }, { b1: velho })
     expect(linhas).toEqual([
       {
         tipo: 'problemas',
-        chave: 'problemas:f1',
-        nome: 'Vitrine',
-        pasta: vitrine.pasta,
-        problemas: [aviso('Cobranças não diz a entrada: a seta de Web chega no quadro')],
+        chave: 'problemas:b1',
+        nome: 'Cobranças',
+        pasta: cobrancas.pasta,
+        problemas: [aviso('O mapa não diz a entrada: a seta de Web, de Vitrine, chega no quadro')],
       },
       {
         tipo: 'velho',

@@ -123,12 +123,13 @@ interface Destino {
 }
 
 // Uma seta antes de sair a repetida: o app do mapa dela, o app de cujo quadro ela sai (quando sai de uma
-// referência resolvida) e o aviso da entrada que falta, que só entra se a seta ficar.
+// referência resolvida) e o aviso da entrada que falta, que só entra se a seta ficar. O aviso é do app que não diz a
+// entrada: é o mapa dele que precisa mudar.
 interface Montada {
   seta: SetaDesenhada
   entrada: EntradaDoDesenho
   saida: EntradaDoDesenho | null
-  aviso?: string
+  aviso?: { app: EntradaDoDesenho; texto: string }
 }
 
 const centro = (c: Caixa) => ({ x: c.x + c.largura / 2, y: c.y + c.altura / 2 })
@@ -193,14 +194,14 @@ export function desenhar(entradas: EntradaDoDesenho[], opcoes: OpcoesDoDesenho):
   const juntar = opcoes.quadros
   const desenho: Desenho = { cartoes: [], zonas: [], quadros: [], setas: [], fluxos: [], problemas: [] }
 
-  // Com quadros, o problema leva o nome do app na frente. O mesmo texto entra uma vez só: o fluxo que um segue
-  // expande também é expandido sozinho, e os avisos dele voltariam.
+  // Com quadros, o problema é do app cujo mapa precisa mudar: leva o nome dele na frente e o id dele. O mesmo texto
+  // entra uma vez só: o fluxo que um segue expande também é expandido sozinho, e os avisos dele voltariam.
   const ditos = new Set<string>()
   const anotar = (entrada: EntradaDoDesenho, { tipo, texto }: Problema) => {
     const completo = juntar ? `${entrada.nome}: ${texto}` : texto
     if (ditos.has(completo)) return
     ditos.add(completo)
-    desenho.problemas.push({ tipo, texto: completo })
+    desenho.problemas.push(juntar ? { tipo, texto: completo, appId: entrada.appId } : { tipo, texto: completo })
   }
   const avisar = (entrada: EntradaDoDesenho, texto: string) => anotar(entrada, { tipo: 'aviso', texto })
 
@@ -314,18 +315,18 @@ export function desenhar(entradas: EntradaDoDesenho[], opcoes: OpcoesDoDesenho):
       }
       if (ligacao.rotulo !== undefined) seta.rotulo = ligacao.rotulo
       if (ligacao.tracejada) seta.tracejada = true
-      const aviso = para.semEntrada && `${para.semEntrada.nome} não diz a entrada: a seta de ${origem.nome} chega no quadro`
-      montadas.push({ seta, entrada, saida, aviso })
+      const texto = `O mapa não diz a entrada: a seta de ${origem.nome}, de ${entrada.nome}, chega no quadro`
+      montadas.push({ seta, entrada, saida, ...(para.semEntrada && { aviso: { app: para.semEntrada, texto } }) })
     }
   }
   // A seta que sai do quadro de um app fica de fora quando outra já faz o mesmo caminho: uma que sai de um cartão
   // dele, ou uma anterior que sai do mesmo quadro, para o mesmo lugar.
-  for (const [i, { seta, entrada, saida, aviso }] of montadas.entries()) {
+  for (const [i, { seta, saida, aviso }] of montadas.entries()) {
     const repete = (m: Montada, j: number) =>
       m.seta.para === seta.para && (m.saida ? m.saida === saida && j < i : m.entrada === saida)
     if (saida && montadas.some(repete)) continue
     desenho.setas.push(seta)
-    if (aviso) avisar(entrada, aviso)
+    if (aviso) avisar(aviso.app, aviso.texto)
   }
 
   // O passo numa referência resolvida dá lugar aos passos do fluxo que ele segue, no outro mapa, expandidos do

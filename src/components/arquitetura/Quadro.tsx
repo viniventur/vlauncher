@@ -36,7 +36,7 @@ export function Quadro({ data }: NodeProps<NoDoQuadro>) {
         </p>
         {!vazio && doApp && (
           <div className="-mr-3 flex shrink-0 items-center">
-            <BotaoDoArquivo pasta={doApp.pasta} pequeno noMapa />
+            <BotaoDoArquivo pasta={doApp.pasta} nome={nome} pequeno noMapa />
             <BotaoDoClaude
               pasta={doApp.pasta}
               pedido={{ tipo: 'atualizar', mudaram: doApp.mudaram }}

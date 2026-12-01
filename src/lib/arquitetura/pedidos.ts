@@ -4,8 +4,9 @@ export type PedidoAoClaude =
   | { tipo: 'atualizar'; mudaram?: string[] }
   | { tipo: 'corrigir'; problemas: string[] }
 
-// Os caracteres que o shell leria como sintaxe (o Rust também limpa).
-const PROIBIDOS = /[;"&|<>^%]/g
+// Os caracteres que o shell leria como sintaxe (o Rust também limpa); o `!`, que o cmd expande com o atraso das
+// variáveis ligado.
+const PROIBIDOS = /[;"&|<>^%!]/g
 
 // Os problemas do conferir separam as frases com "; " e põem os ids entre aspas: o ";" entre frases vira vírgula, e
 // as aspas que somem não deixam um espaço antes da vírgula ou do ponto ("cita relatorios, que").

@@ -148,6 +148,19 @@ describe('os problemas de um app', () => {
     expect(problemasDoApp(api, mapas.b1, desenho, true).map((p) => p.texto)).toEqual([desenho.problemas[0]!.texto.slice('Cobranças: '.length)])
   })
 
+  it('no subgrupo, separa pelo appId quando ele vem (e sem ele, pelo nome na frente); o appId não sai', () => {
+    const desenho = desenhar([], { quadros: true })
+    desenho.problemas.push(
+      // O texto cita a Vitrine, mas o mapa que precisa mudar é o da Cobranças.
+      { tipo: 'aviso', texto: 'Cobranças: O mapa não diz a entrada: a seta de Web, de Vitrine, chega no quadro', appId: 'b1' },
+      { tipo: 'aviso', texto: 'Vitrine: Um aviso sem o appId' },
+    )
+    expect(problemasDoApp(api, undefined, desenho, true)).toEqual([
+      { tipo: 'aviso', texto: 'O mapa não diz a entrada: a seta de Web, de Vitrine, chega no quadro' },
+    ])
+    expect(problemasDoApp(front, undefined, desenho, true)).toEqual([{ tipo: 'aviso', texto: 'Um aviso sem o appId' }])
+  })
+
   it('o erro do arquivo que não abre fica de fora (a faixa da leitura ou a página o mostram)', () => {
     const bom = aplicarLeitura(CARREGANDO, lido(mapa(), 1000))
     const quebrado = aplicarLeitura(bom, lido('{', 2000))
