@@ -1,0 +1,316 @@
+import { chaveDoNome } from '../apps'
+import { caminho, type Aresta } from './fluxos'
+import type { Componente, Fluxo, Mapa, Problema, Zona } from './formato'
+import { CARTAO, PASSO, lados, posicionar, type Lado } from './grade'
+
+// O que o canvas desenha, com as chaves finais: os cartões, as zonas, as setas e os fluxos de um mapa só (o
+// painel de um app) ou de vários juntos, um quadro por app (o subgrupo, com o front e a API em repositórios
+// separados). Recebe os mapas já conferidos pelo lerMapa: ids únicos e referências internas válidas.
+
+export interface EntradaDoDesenho {
+  appId: string
+  nome: string
+  local: string
+  /** O nome da pasta principal do app, para casar com o `repositorio` dos outros mapas. */
+  repositorio: string
+  mapa: Mapa | null
+}
+
+export interface Referencia {
+  repositorio: string
+  appId: string | null
+}
+
+export interface CartaoDesenhado {
+  chave: string
+  appId: string
+  componente: Componente
+  x: number
+  y: number
+  referencia?: Referencia
+}
+
+export interface ZonaDesenhada {
+  chave: string
+  appId: string
+  zona: Zona
+  x: number
+  y: number
+  largura: number
+  altura: number
+}
+
+export interface QuadroDesenhado {
+  chave: string
+  appId: string
+  nome: string
+  local: string
+  x: number
+  y: number
+  largura: number
+  altura: number
+  vazio: boolean
+}
+
+export interface SetaDesenhada {
+  chave: string
+  de: string
+  para: string
+  rotulo?: string
+  tracejada?: boolean
+  saida: Lado
+  entrada: Lado
+}
+
+export interface PassoDesenhado {
+  em: string
+  texto: string
+}
+
+export interface FluxoDesenhado {
+  chave: string
+  appId: string
+  nome: string
+  passos: PassoDesenhado[]
+}
+
+export interface Desenho {
+  cartoes: CartaoDesenhado[]
+  zonas: ZonaDesenhada[]
+  quadros: QuadroDesenhado[]
+  setas: SetaDesenhada[]
+  fluxos: FluxoDesenhado[]
+  problemas: Problema[]
+}
+
+export interface OpcoesDoDesenho {
+  /** Mapa juntado: cada entrada num quadro, as referências resolvidas. */
+  quadros: boolean
+  /** O app do launcher com essa pasta (ou esse nome), para o cartão de referência abrir o mapa dele. */
+  appDoRepositorio?: (repositorio: string) => string | null
+}
+
+export const chaveDe = (appId: string, id: string) => `${appId}:${id}`
+export const chaveDoQuadro = (appId: string) => `quadro:${appId}`
+
+/** A folga em volta do conteúdo de cada quadro e a faixa do título, em cima dele. */
+export const FOLGA_DO_QUADRO = 32
+export const FAIXA_DO_QUADRO = 44
+
+interface Caixa {
+  x: number
+  y: number
+  largura: number
+  altura: number
+}
+
+// Um componente do desenho e, se é uma referência resolvida, o app para onde ela leva.
+interface Peca {
+  componente: Componente
+  alvo: EntradaDoDesenho | null
+}
+
+// Onde chega quem aponta para um componente. `semEntrada`: o app que recebeu a ponta no quadro por não dizer a entrada.
+interface Destino {
+  chave: string
+  semEntrada?: EntradaDoDesenho
+}
+
+const centro = (c: Caixa) => ({ x: c.x + c.largura / 2, y: c.y + c.altura / 2 })
+
+// O menor retângulo que cobre as caixas; null sem nenhuma.
+function cobrir(caixas: Caixa[]): Caixa | null {
+  if (caixas.length === 0) return null
+  const x = Math.min(...caixas.map((c) => c.x))
+  const y = Math.min(...caixas.map((c) => c.y))
+  const largura = Math.max(...caixas.map((c) => c.x + c.largura)) - x
+  const altura = Math.max(...caixas.map((c) => c.y + c.altura)) - y
+  return { x, y, largura, altura }
+}
+
+// Quem aponta para outro app vem antes dele (o front à esquerda da API, no sentido da requisição). Ordenação
+// topológica estável: entre as livres, vence a que veio antes; num ciclo, as que sobram seguem na ordem recebida.
+function ordenar(entradas: EntradaDoDesenho[], aponta: Map<EntradaDoDesenho, Set<EntradaDoDesenho>>) {
+  const apontadaPor = new Map(entradas.map((e) => [e, 0]))
+  for (const alvos of aponta.values()) for (const alvo of alvos) apontadaPor.set(alvo, apontadaPor.get(alvo)! + 1)
+  const ordem: EntradaDoDesenho[] = []
+  const livre = () => entradas.find((e) => !ordem.includes(e) && apontadaPor.get(e) === 0)
+  for (let e = livre(); e; e = livre()) {
+    ordem.push(e)
+    for (const alvo of aponta.get(e)!) apontadaPor.set(alvo, apontadaPor.get(alvo)! - 1)
+  }
+  return [...ordem, ...entradas.filter((e) => !ordem.includes(e))]
+}
+
+export function desenhar(entradas: EntradaDoDesenho[], opcoes: OpcoesDoDesenho): Desenho {
+  const juntar = opcoes.quadros
+  const desenho: Desenho = { cartoes: [], zonas: [], quadros: [], setas: [], fluxos: [], problemas: [] }
+
+  // Com quadros, o problema leva o nome do app na frente. O mesmo texto entra uma vez só: o fluxo que um segue
+  // expande também é expandido sozinho, e os avisos dele voltariam.
+  const ditos = new Set<string>()
+  const anotar = (entrada: EntradaDoDesenho, { tipo, texto }: Problema) => {
+    const completo = juntar ? `${entrada.nome}: ${texto}` : texto
+    if (ditos.has(completo)) return
+    ditos.add(completo)
+    desenho.problemas.push({ tipo, texto: completo })
+  }
+  const avisar = (entrada: EntradaDoDesenho, texto: string) => anotar(entrada, { tipo: 'aviso', texto })
+
+  // O outro app do desenho que o repositório indica: pela pasta e, senão, pelo nome. Só no mapa juntado.
+  const alvoDe = (de: EntradaDoDesenho, repositorio: string) => {
+    const chave = chaveDoNome(repositorio)
+    if (!juntar || !chave) return null
+    const outras = entradas.filter((e) => e !== de)
+    const pelaPasta = outras.find((e) => chaveDoNome(e.repositorio) === chave)
+    return pelaPasta ?? outras.find((e) => chaveDoNome(e.nome) === chave) ?? null
+  }
+
+  const pecas = new Map<string, Peca>()
+  const aponta = new Map<EntradaDoDesenho, Set<EntradaDoDesenho>>()
+  for (const entrada of entradas) {
+    const alvos = new Set<EntradaDoDesenho>()
+    for (const componente of entrada.mapa?.componentes ?? []) {
+      const alvo = componente.repositorio === undefined ? null : alvoDe(entrada, componente.repositorio)
+      if (alvo) alvos.add(alvo)
+      pecas.set(chaveDe(entrada.appId, componente.id), { componente, alvo })
+    }
+    aponta.set(entrada, alvos)
+  }
+  const peca = (entrada: EntradaDoDesenho, id: string) => pecas.get(chaveDe(entrada.appId, id))!
+  const ordem = juntar ? ordenar(entradas, aponta) : entradas
+
+  // A referência resolvida some: quem apontava para ela chega na entrada do outro mapa (que pode ser outra
+  // referência, e aí segue adiante) ou, sem entrada ou sem mapa, no quadro do outro app.
+  const destino = (entrada: EntradaDoDesenho, id: string, vistas = new Set<string>()): Destino => {
+    const chave = chaveDe(entrada.appId, id)
+    const { alvo } = pecas.get(chave)!
+    if (!alvo) return { chave }
+    const quadro = chaveDoQuadro(alvo.appId)
+    if (!alvo.mapa) return { chave: quadro }
+    if (alvo.mapa.entrada === undefined) return { chave: quadro, semEntrada: alvo }
+    if (vistas.has(chave)) return { chave: quadro }
+    vistas.add(chave)
+    return destino(alvo, alvo.mapa.entrada, vistas)
+  }
+
+  // Os quadros lado a lado e o conteúdo de cada um, deslocado para dentro dele. Sem quadros, as posições da grade.
+  const centros = new Map<string, { x: number; y: number }>()
+  const nomes = new Map<string, string>()
+  let cursor = 0
+  for (const entrada of ordem) {
+    const layout = entrada.mapa ? posicionar(entrada.mapa) : null
+    for (const problema of layout?.problemas ?? []) anotar(entrada, problema)
+    const cartoes = (layout?.componentes ?? []).filter((p) => !peca(entrada, p.componente.id).alvo)
+    const caixas = layout?.zonas ?? []
+    let dx = 0
+    let dy = 0
+    if (juntar) {
+      // Sem nada dentro (sem mapa, ou sem cartão nem zona), o quadro fica do tamanho de um cartão.
+      const ocupadas = [...cartoes.map(({ x, y }) => ({ x, y, ...CARTAO })), ...caixas]
+      const conteudo = cobrir(ocupadas) ?? { x: 0, y: 0, ...CARTAO }
+      const quadro: QuadroDesenhado = {
+        chave: chaveDoQuadro(entrada.appId),
+        appId: entrada.appId,
+        nome: entrada.nome,
+        local: entrada.local,
+        x: cursor,
+        y: 0,
+        largura: conteudo.largura + 2 * FOLGA_DO_QUADRO,
+        altura: FAIXA_DO_QUADRO + conteudo.altura + 2 * FOLGA_DO_QUADRO,
+        vazio: !entrada.mapa,
+      }
+      desenho.quadros.push(quadro)
+      centros.set(quadro.chave, centro(quadro))
+      nomes.set(quadro.chave, entrada.nome)
+      dx = cursor + FOLGA_DO_QUADRO - conteudo.x
+      dy = FAIXA_DO_QUADRO + FOLGA_DO_QUADRO - conteudo.y
+      cursor += quadro.largura + PASSO.x
+    }
+    for (const { componente, x, y } of cartoes) {
+      const chave = chaveDe(entrada.appId, componente.id)
+      const cartao: CartaoDesenhado = { chave, appId: entrada.appId, componente, x: x + dx, y: y + dy }
+      if (componente.repositorio !== undefined) {
+        const appId = opcoes.appDoRepositorio?.(componente.repositorio) ?? null
+        cartao.referencia = { repositorio: componente.repositorio, appId }
+      }
+      desenho.cartoes.push(cartao)
+      centros.set(chave, centro({ x: cartao.x, y: cartao.y, ...CARTAO }))
+      nomes.set(chave, componente.nome)
+    }
+    for (const { zona, x, y, largura, altura } of caixas) {
+      const chave = `zona:${entrada.appId}:${zona.id}`
+      desenho.zonas.push({ chave, appId: entrada.appId, zona, x: x + dx, y: y + dy, largura, altura })
+    }
+  }
+
+  // As setas, com as pontas já redirecionadas; a que fica com as duas pontas na mesma chave sai do desenho.
+  for (const entrada of ordem) {
+    for (const [i, ligacao] of (entrada.mapa?.ligacoes ?? []).entries()) {
+      const de = destino(entrada, ligacao.de)
+      const para = destino(entrada, ligacao.para)
+      if (de.chave === para.chave) continue
+      const seta: SetaDesenhada = {
+        chave: `seta:${entrada.appId}:${i}`,
+        de: de.chave,
+        para: para.chave,
+        ...lados(centros.get(de.chave)!, centros.get(para.chave)!),
+      }
+      if (ligacao.rotulo !== undefined) seta.rotulo = ligacao.rotulo
+      if (ligacao.tracejada) seta.tracejada = true
+      desenho.setas.push(seta)
+      const semEntrada = para.semEntrada ?? de.semEntrada
+      if (semEntrada) {
+        const origem = peca(entrada, ligacao.de).componente.nome
+        avisar(entrada, `${semEntrada.nome} não diz a entrada: a seta de ${origem} chega no quadro`)
+      }
+    }
+  }
+
+  // O passo numa referência resolvida dá lugar aos passos do fluxo que ele segue, no outro mapa, expandidos do
+  // mesmo jeito (a pilha corta o ciclo). Numa referência que fica como cartão, o texto diz onde o fluxo continua.
+  const expandir = (entrada: EntradaDoDesenho, fluxo: Fluxo, pilha: string[]): PassoDesenhado[] => {
+    const dentro = [...pilha, chaveDe(entrada.appId, fluxo.id)]
+    const passos: PassoDesenhado[] = []
+    for (const passo of fluxo.passos) {
+      const { componente, alvo } = peca(entrada, passo.em)
+      if (!alvo) {
+        const continua = passo.segue !== undefined && componente.repositorio !== undefined
+        const texto = continua ? `${passo.texto} Continua no mapa de ${componente.repositorio}.` : passo.texto
+        passos.push({ em: chaveDe(entrada.appId, passo.em), texto })
+        continue
+      }
+      if (passo.segue !== undefined && alvo.mapa) {
+        const seguido = alvo.mapa.fluxos.find((f) => f.id === passo.segue)
+        if (seguido && !dentro.includes(chaveDe(alvo.appId, seguido.id))) {
+          passos.push(...expandir(alvo, seguido, dentro))
+          continue
+        }
+        if (seguido) avisar(alvo, `O fluxo ${seguido.nome} volta para ele mesmo pelo segue`)
+        else avisar(entrada, `O fluxo ${fluxo.nome} segue "${passo.segue}", que não existe no mapa de ${alvo.nome}`)
+      }
+      // Sem segue, sem o fluxo citado, no ciclo ou sem mapa no outro app (aí sem aviso: o quadro vazio já diz),
+      // o passo fica, na entrada do outro mapa ou no quadro dele.
+      passos.push({ em: destino(entrada, passo.em).chave, texto: passo.texto })
+    }
+    return passos
+  }
+
+  // Os fluxos, e o aviso de cada passo a que as setas não levam a partir do anterior.
+  const arestas: Aresta[] = desenho.setas.map(({ chave, de, para }) => ({ chave, de, para }))
+  for (const entrada of ordem) {
+    for (const fluxo of entrada.mapa?.fluxos ?? []) {
+      const passos = expandir(entrada, fluxo, [])
+      const nome = juntar ? `${entrada.nome} · ${fluxo.nome}` : fluxo.nome
+      desenho.fluxos.push({ chave: chaveDe(entrada.appId, fluxo.id), appId: entrada.appId, nome, passos })
+      for (let i = 1; i < passos.length; i++) {
+        const de = passos[i - 1]!.em
+        const para = passos[i]!.em
+        if (caminho(arestas, de, para)) continue
+        avisar(entrada, `No fluxo ${fluxo.nome}, não há caminho de ${nomes.get(de)} até ${nomes.get(para)}`)
+      }
+    }
+  }
+
+  return desenho
+}
