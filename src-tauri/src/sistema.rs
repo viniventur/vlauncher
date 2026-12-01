@@ -106,13 +106,14 @@ pub fn comando_do_claude(comando: &str) -> Result<&str, String> {
 }
 
 /// O pedido ao Claude Code (gerar, atualizar ou corrigir o mapa da arquitetura), limpo para a linha do
-/// PowerShell: só letras e números (com acento), espaço e `.,:()/-_'?!`. O resto vira espaço (o `;`
+/// PowerShell: só letras e números (com acento), espaço e `.,:()/-_'?`. O resto vira espaço (o `;`
 /// separa os comandos do Windows Terminal; as aspas, também as curvas, que o PowerShell lê como retas,
-/// fechariam o texto; `&|<>^%` o cmd leria num `claude.cmd`), e os espaços seguidos viram um.
+/// fechariam o texto; `&|<>^%` o cmd leria num `claude.cmd`, e o `!` também, com a DelayedExpansion
+/// ligada), e os espaços seguidos viram um.
 fn pedido_seguro(pedido: &str) -> String {
     pedido
         .chars()
-        .map(|c| if c.is_alphanumeric() || " .,:()/-_'?!".contains(c) { c } else { ' ' })
+        .map(|c| if c.is_alphanumeric() || " .,:()/-_'?".contains(c) { c } else { ' ' })
         .collect::<String>()
         .split_whitespace()
         .collect::<Vec<_>>()
@@ -150,8 +151,9 @@ pub fn abrir_claude(pasta: String, comando: String, pedido: Option<String>) -> R
         return Ok(());
     }
 
+    // O /V:OFF desliga a DelayedExpansion que o registro possa ter ligado: o cmd não lê nada do pedido.
     let mut cmd = Command::new("cmd");
-    cmd.current_dir(&pasta).raw_arg(format!("/C start \"\" {shell} -NoExit -Command {linha}"));
+    cmd.current_dir(&pasta).raw_arg(format!("/V:OFF /C start \"\" {shell} -NoExit -Command {linha}"));
     cmd.spawn().map(|_| ()).map_err(|e| format!("Não consegui abrir o Claude Code: {e}"))
 }
 
@@ -230,12 +232,15 @@ mod testes {
 
     #[test]
     fn limpa_o_pedido_ao_claude() {
-        let pedido = "Confira o docs/arquitetura.json (seguindo a skill vlauncher-arquitetura): o compose_dev mudou? Sim!";
+        let pedido = "Confira o docs/arquitetura.json (seguindo a skill vlauncher-arquitetura): o compose_dev mudou?";
         assert_eq!(pedido_seguro(pedido), pedido);
         assert_eq!(pedido_seguro("  Atualize   a ação d'água,\tjá  "), "Atualize a ação d'água, já");
         assert_eq!(pedido_seguro("a; b & c | d \"e\" `f` $g <h> ^i %j\r\nk"), "a b c d e f g h i j k");
-        // As aspas curvas, que o PowerShell também lê como aspas, e o travessão.
+        // O `!`, que o cmd com a DelayedExpansion leria (`!PATH!`).
+        assert_eq!(pedido_seguro("Pronto! Veja o !PATH!"), "Pronto Veja o PATH");
+        // As aspas curvas (também as baixas, U+201A e U+201B), que o PowerShell lê como aspas, e o travessão.
         assert_eq!(pedido_seguro("‘um’ “dois” — três"), "um dois três");
+        assert_eq!(pedido_seguro("\u{201A}baixa\u{201B} e alta"), "baixa e alta");
         assert_eq!(pedido_seguro(" ;&| "), "");
     }
 

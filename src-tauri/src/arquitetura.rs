@@ -3,7 +3,7 @@
 //! vivo). O Rust não interpreta o mapa: quem o confere e desenha é a interface (src/lib/arquitetura).
 
 use crate::git::git;
-use crate::sistema::comando;
+use crate::sistema::{comando, matar_arvore};
 use serde::Serialize;
 use std::collections::BTreeSet;
 use std::fs::{self, File};
@@ -115,7 +115,8 @@ fn eh_infra(caminho: &str) -> bool {
     ((nome.starts_with("docker-compose") || nome.starts_with("compose")) && yaml)
         || nome.starts_with("dockerfile")
         || nome.ends_with(".dockerfile")
-        || (nome.contains("nginx") && nome.contains(".conf"))
+        // O nginx no caminho todo: a configuração costuma morar numa pasta nginx/ (nginx/default.conf).
+        || (caminho.contains("nginx") && nome.contains(".conf"))
         || nome.starts_with("caddyfile")
         || nome == ".env.example"
         || nome.ends_with(".tf")
@@ -146,9 +147,10 @@ fn situacao(pasta: &str) -> Result<Option<SituacaoDoMapa>, String> {
     let editando = !git(pasta, &["status", "--porcelain", "--", ARQUIVO])?.trim().is_empty();
     let mut mudaram = BTreeSet::new();
     if let (Some(base), false) = (&commit, editando) {
-        // O core.quotePath desligado deixa os acentos como estão, em vez dos códigos em octal.
+        // O core.quotePath desligado deixa os acentos como estão, em vez dos códigos em octal. O
+        // --untracked-files=all lista cada arquivo de uma pasta nova (infra/main.tf, e não só infra/).
         let commits = git(pasta, &["-c", "core.quotePath=false", "diff", "--name-only", base, "HEAD"])?;
-        let sem_commit = git(pasta, &["-c", "core.quotePath=false", "status", "--porcelain"])?;
+        let sem_commit = git(pasta, &["-c", "core.quotePath=false", "status", "--porcelain", "--untracked-files=all"])?;
         let caminhos = commits.lines().map(str::trim).chain(sem_commit.lines().filter_map(caminho_do_status));
         mudaram.extend(caminhos.filter(|c| eh_infra(c)).map(String::from));
     }
@@ -184,8 +186,8 @@ fn saude(status: &str) -> Option<String> {
 }
 
 /// Roda o programa e devolve o que ele escreveu, se ele terminar bem (código 0) dentro do limite;
-/// esgotado o limite, ele é encerrado. Outra thread lê a saída até o fim (que só chega quando o
-/// programa termina), e esta espera por ela com prazo, ainda dona do processo para encerrá-lo.
+/// esgotado o limite, ele e o que ele abriu são encerrados. Outra thread lê a saída até o fim (que só
+/// chega quando o programa termina), e esta espera por ela com prazo, ainda dona do processo.
 fn rodar_com_limite(mut programa: Command, limite: Duration) -> Option<String> {
     let mut filho = programa.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().ok()?;
     let mut saida = filho.stdout.take()?;
@@ -198,6 +200,9 @@ fn rodar_com_limite(mut programa: Command, limite: Duration) -> Option<String> {
     match rx.recv_timeout(limite) {
         Ok(bytes) => filho.wait().ok()?.success().then(|| String::from_utf8_lossy(&bytes).into_owned()),
         Err(_) => {
+            // A árvore inteira: um filho que herdou a saída (o com.docker.cli.exe que o docker.exe
+            // abre) seguraria o pipe. O processo ainda não foi esperado, então o PID ainda é dele.
+            matar_arvore(filho.id());
             let _ = filho.kill();
             let _ = filho.wait();
             None
@@ -221,6 +226,7 @@ pub async fn conteineres() -> Result<Option<Vec<Conteiner>>, String> {
 #[cfg(test)]
 mod testes {
     use super::*;
+    use std::os::windows::process::CommandExt;
     use std::path::PathBuf;
     use std::time::Instant;
 
@@ -238,8 +244,12 @@ mod testes {
         assert_eq!(ler(&raiz.join("sumiu"), None), Ok(Leitura::PastaSumiu));
         assert_eq!(ler(&raiz, None), Ok(Leitura::Ausente));
 
+        // Uma pasta com o nome do mapa não é o mapa.
         let arquivo = raiz.join("docs").join("arquitetura.json");
-        fs::create_dir_all(raiz.join("docs")).unwrap();
+        fs::create_dir_all(&arquivo).unwrap();
+        assert_eq!(ler(&raiz, None), Ok(Leitura::Ausente));
+        fs::remove_dir(&arquivo).unwrap();
+
         fs::write(&arquivo, "{ \"versao\": 1 }").unwrap();
         let data = fs::metadata(&arquivo).unwrap().modified().unwrap().duration_since(UNIX_EPOCH).unwrap().as_millis() as u64;
         assert_eq!(ler(&raiz, None), Ok(Leitura::Lido { texto: "{ \"versao\": 1 }".into(), modificado: data }));
@@ -249,6 +259,10 @@ mod testes {
         // O BOM de um editor do Windows não chega ao JSON.parse.
         fs::write(&arquivo, "\u{feff}{}").unwrap();
         assert!(matches!(ler(&raiz, None), Ok(Leitura::Lido { texto, .. }) if texto == "{}"));
+
+        // O UTF-16 que o `>` do Windows PowerShell grava.
+        fs::write(&arquivo, [0xff, 0xfe, b'{', 0, b'}', 0]).unwrap();
+        assert_eq!(ler(&raiz, None), Err("O docs/arquitetura.json não está em UTF-8.".to_string()));
 
         // 1 MB cabe; um byte a mais, não.
         fs::write(&arquivo, vec![b' '; 1024 * 1024]).unwrap();
@@ -291,6 +305,9 @@ mod testes {
             "nginx.conf",
             "frontend/Nginx.conf.template",
             "deploy/site-nginx.conf",
+            "nginx/default.conf",
+            "nginx/conf.d/app.conf",
+            "nginx/templates/default.conf.template",
             "Caddyfile",
             "caddy/caddyfile.prod",
             ".env.example",
@@ -354,15 +371,16 @@ mod testes {
         assert_eq!(situacao(&pasta), Ok(Some(sem_aviso(Some(base.clone()), Some(data), false))));
 
         // Depois da base: o compose num commit, o código (que não conta), o compose da pasta com espaço
-        // mexido e renomeado sem commit.
+        // mexido e renomeado sem commit, e um Dockerfile numa pasta nova, ainda fora do git.
         escrever("docker-compose.yml", "services: {}");
         escrever("src/app.ts", "export {}");
         commit("o compose");
         escrever("infra local/compose.yaml", "services: { db: {} }");
         rodar(&["mv", "infra local/compose.yaml", "infra local/compose.prod.yaml"]);
+        escrever("docker/Dockerfile", "FROM node");
         let s = situacao(&pasta).unwrap().unwrap();
         assert_eq!((s.commit.as_deref(), s.data, s.editando), (Some(base.as_str()), Some(data), false));
-        assert_eq!(s.mudaram, ["docker-compose.yml", "infra local/compose.prod.yaml"]);
+        assert_eq!(s.mudaram, ["docker-compose.yml", "docker/Dockerfile", "infra local/compose.prod.yaml"]);
 
         // Com o mapa sendo editado, o aviso espera.
         escrever("docs/arquitetura.json", "{ \"versao\": 1 }");
@@ -420,5 +438,20 @@ mod testes {
         let inicio = Instant::now();
         assert_eq!(rodar_com_limite(lento, Duration::from_millis(300)), None);
         assert!(inicio.elapsed() < Duration::from_secs(5));
+    }
+
+    #[test]
+    fn no_limite_encerra_tambem_o_que_o_programa_abriu() {
+        // Um cmd abre outro, que herda a saída (como o docker.exe que chama o com.docker.cli.exe). Se
+        // sobrevivesse ao limite, o de dentro gravaria a marca depois de ~1 s.
+        let pasta = pasta_temporaria("arvore");
+        let mut embrulho = comando("cmd");
+        embrulho
+            .current_dir(&pasta)
+            .raw_arg("/D /S /C \"cmd /D /S /C \"ping -n 2 127.0.0.1 >nul & echo vivo>marca.txt\"\"");
+        assert_eq!(rodar_com_limite(embrulho, Duration::from_millis(300)), None);
+        thread::sleep(Duration::from_secs(2));
+        assert!(!pasta.join("marca.txt").exists());
+        let _ = fs::remove_dir_all(&pasta);
     }
 }
