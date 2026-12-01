@@ -54,8 +54,8 @@ const mapaDaApi = (extra: Partial<Mapa> = {}): Mapa => ({
   ...extra,
 })
 
-// A loja-api que devolve a resposta à loja e segue de volta para o "comprar": um ciclo de segue.
-const mapaQueVolta = () =>
+// A loja-api que devolve a resposta à loja e segue para um fluxo dela (o "comprar" fecha um ciclo de segue).
+const mapaQueVolta = (segue = 'comprar') =>
   mapaDaApi({
     componentes: [...mapaDaApi().componentes, { id: 'loja', nome: 'A loja', repositorio: 'loja-front' }],
     fluxos: [
@@ -64,14 +64,14 @@ const mapaQueVolta = () =>
         nome: 'Criar o pedido',
         passos: [
           { em: 'nginx', texto: 'O Nginx recebe o pedido.' },
-          { em: 'loja', texto: 'A resposta volta para a loja.', segue: 'comprar' },
+          { em: 'loja', texto: 'A resposta volta para a loja.', segue },
         ],
       },
     ],
   })
 
 // A loja-api atrás de uma borda que mora no repositório loja-infra: a entrada dela é outra referência.
-const apiAtrasDaBorda = (fluxos: Fluxo[] = []): Mapa => ({
+const apiAtrasDaBorda = (): Mapa => ({
   versao: 1,
   entrada: 'borda',
   zonas: [],
@@ -80,7 +80,7 @@ const apiAtrasDaBorda = (fluxos: Fluxo[] = []): Mapa => ({
     { id: 'api', nome: 'API' },
   ],
   ligacoes: [{ de: 'borda', para: 'api' }],
-  fluxos,
+  fluxos: [],
 })
 
 const entrada = (appId: string, nome: string, mapa: Mapa | null, extra: Partial<EntradaDoDesenho> = {}): EntradaDoDesenho => ({
@@ -184,6 +184,17 @@ describe('desenhar o mapa juntado', () => {
     ])
   })
 
+  it('num ciclo, solta a primeira das que estão nele e continua a ordem com as outras', () => {
+    const volta = mapaQueVolta()
+    const tambemNaInfra = mapaDaApi({
+      ...volta,
+      componentes: [...volta.componentes, { id: 'borda', nome: 'Borda', repositorio: 'loja-infra' }],
+    })
+    // front ↔ api é um ciclo, e a api aponta para a infra, que está fora dele: a infra vem depois da api.
+    const d = desenhar([lojaInfra(), lojaFront(), lojaApi(tambemNaInfra)], { quadros: true })
+    expect(d.quadros.map((q) => q.appId)).toEqual(['front', 'api', 'infra'])
+  })
+
   it('não resolve a referência ao próprio app nem a conta na ordem', () => {
     const comEla = mapaDaLoja({
       componentes: [
@@ -234,6 +245,37 @@ describe('desenhar o mapa juntado', () => {
       ['quadro:api', 260 + 2 * 32 + PASSO.x, 1060, 252],
     ])
     expect(d.cartoes[0]).toMatchObject({ chave: 'front:navegador', x: 32, y: 44 + 32 })
+  })
+
+  it('encolhe para os cartões desenhados a zona de onde a referência saiu', () => {
+    const juntos = mapaDaLoja({
+      zonas: [{ id: 'cliente', nome: 'Cliente' }],
+      componentes: [
+        { id: 'navegador', nome: 'Navegador', zona: 'cliente', coluna: 0, linha: 0 },
+        { id: 'api', nome: 'API da loja', zona: 'cliente', coluna: 1, linha: 0, repositorio: 'loja-api' },
+      ],
+    })
+    // Sem quadros, a zona cobre as duas células, como na grade.
+    expect(desenhar([lojaFront(juntos)], { quadros: false }).zonas[0]).toMatchObject({
+      x: -FOLGA_DA_ZONA,
+      largura: PASSO.x + 260 + 2 * FOLGA_DA_ZONA,
+    })
+    // No juntado, só a célula do navegador, sem o buraco; o quadro segue a zona (a folga dela, mais a do quadro).
+    const d = desenhar([lojaFront(juntos), lojaApi()], { quadros: true })
+    expect(d.zonas[0]).toEqual({
+      chave: 'zona:front:cliente',
+      appId: 'front',
+      zona: { id: 'cliente', nome: 'Cliente' },
+      x: 32,
+      y: 44 + 32,
+      largura: 260 + 2 * FOLGA_DA_ZONA,
+      altura: 96 + 2 * FOLGA_DA_ZONA,
+    })
+    const largura = 260 + 2 * FOLGA_DA_ZONA + 2 * 32
+    expect(d.quadros.map((q) => [q.chave, q.x, q.largura, q.altura])).toEqual([
+      ['quadro:front', 0, largura, 44 + 96 + 2 * FOLGA_DA_ZONA + 2 * 32],
+      ['quadro:api', largura + PASSO.x, 1060, 252],
+    ])
   })
 
   it('tira o cartão da referência e leva a seta para a entrada da API', () => {
@@ -358,18 +400,46 @@ describe('desenhar o mapa juntado', () => {
       componentes: [...mapaDaLoja().componentes, { id: 'admin', nome: 'Admin', coluna: 1, linha: 1, repositorio: 'loja-api' }],
       ligacoes: [...mapaDaLoja().ligacoes, { de: 'api', para: 'admin' }, { de: 'navegador', para: 'admin', tracejada: true }],
     })
-    const d = desenhar([lojaFront(loja), lojaApi()], { quadros: true })
-    expect(d.setas.map((s) => s.chave)).toEqual(['seta:front:0', 'seta:front:2', 'seta:api:0', 'seta:api:1'])
-    expect(d.setas[1]).toMatchObject({ de: 'front:navegador', para: 'api:nginx', tracejada: true })
+    // Sem mapa na API, a seta entre as duas referências sai do quadro dela e chega nele mesmo.
+    const d = desenhar([lojaFront(loja), lojaApi(null)], { quadros: true })
+    expect(d.setas.map((s) => s.chave)).toEqual(['seta:front:0', 'seta:front:2'])
+    expect(d.setas[1]).toMatchObject({ de: 'front:navegador', para: 'quadro:api', tracejada: true })
   })
 
-  it('segue a entrada que é outra referência até o mapa seguinte', () => {
+  // A loja-api com o cartão da loja e a seta que sai dele para o nginx (a resposta, por exemplo).
+  const apiQueResponde = () =>
+    mapaDaApi({
+      componentes: [...mapaDaApi().componentes, { id: 'loja', nome: 'A loja', repositorio: 'loja-front' }],
+      ligacoes: [...mapaDaApi().ligacoes, { de: 'loja', para: 'nginx' }],
+    })
+
+  it('faz a seta que sai de uma referência resolvida sair do quadro e tira a que repete outra', () => {
+    const d = desenhar([lojaFront(), lojaApi(apiQueResponde())], { quadros: true })
+    // A loja → nginx sairia do quadro do front, mas o navegador (um cartão do front) já chega no nginx.
+    expect(d.setas.map((s) => [s.chave, s.de, s.para])).toEqual([
+      ['seta:front:0', 'front:navegador', 'api:nginx'],
+      ['seta:api:0', 'api:nginx', 'api:api'],
+      ['seta:api:1', 'api:api', 'api:postgres'],
+    ])
+    expect(d.problemas).toEqual([])
+  })
+
+  it('sem o front apontar para a API, a seta que sai da referência sai do quadro do front, sem aviso', () => {
+    const soNavegador = mapaDaLoja({ componentes: [mapaDaLoja().componentes[0]!], ligacoes: [], fluxos: [] })
+    const d = desenhar([lojaFront(soNavegador), lojaApi(apiQueResponde())], { quadros: true })
+    // A API aponta para o front, então vem antes: o quadro do front fica à direita, e a seta vai para a esquerda.
+    expect(d.quadros.map((q) => q.appId)).toEqual(['api', 'front'])
+    expect(d.setas[2]).toEqual({ chave: 'seta:api:2', de: 'quadro:front', para: 'api:nginx', saida: 'left', entrada: 'right' })
+    expect(d.problemas).toEqual([])
+  })
+
+  it('segue a entrada que é outra referência até o mapa seguinte; a seta que sai dela sai do quadro', () => {
     const d = desenhar([lojaInfra(), lojaApi(apiAtrasDaBorda()), lojaFront(mapaDaLoja({ fluxos: [] }))], { quadros: true })
     expect(d.quadros.map((q) => q.appId)).toEqual(['front', 'api', 'infra'])
     expect(d.cartoes.map((c) => c.chave)).toEqual(['front:navegador', 'api:api', 'infra:proxy'])
     expect(d.setas).toEqual([
       { chave: 'seta:front:0', de: 'front:navegador', para: 'infra:proxy', rotulo: '/api', saida: 'right', entrada: 'left' },
-      { chave: 'seta:api:0', de: 'infra:proxy', para: 'api:api', saida: 'left', entrada: 'right' },
+      { chave: 'seta:api:0', de: 'quadro:infra', para: 'api:api', saida: 'left', entrada: 'right' },
     ])
     expect(d.problemas).toEqual([])
   })
@@ -430,17 +500,10 @@ describe('os problemas do desenho', () => {
   })
 
   it('não repete o aviso de um fluxo que também aparece dentro de outro', () => {
-    const criarPedido: Fluxo = {
-      id: 'criar-pedido',
-      nome: 'Criar o pedido',
-      passos: [
-        { em: 'api', texto: 'A API grava o pedido.' },
-        { em: 'borda', texto: 'A resposta passa pela borda.', segue: 'responder' },
-      ],
-    }
-    // O criar-pedido é expandido sozinho e dentro do "Fechar a compra"; o aviso sai uma vez.
-    const d = desenhar([lojaFront(), lojaApi(apiAtrasDaBorda([criarPedido])), lojaInfra()], { quadros: true })
-    expect(d.problemas).toEqual([aviso('loja-api: O fluxo Criar o pedido segue "responder", que não existe no mapa de loja-infra')])
+    // O criar-pedido segue para um "agradecer" que a loja não tem. Ele é expandido sozinho e dentro do
+    // "Fechar a compra"; o aviso sai uma vez.
+    const d = desenhar([lojaFront(mapaDaLoja({ entrada: 'navegador' })), lojaApi(mapaQueVolta('agradecer'))], { quadros: true })
+    expect(d.problemas).toEqual([aviso('loja-api: O fluxo Criar o pedido segue "agradecer", que não existe no mapa de loja-front')])
   })
 
   it('avisa do passo sem caminho pelas setas, com o nome do componente ou do app', () => {

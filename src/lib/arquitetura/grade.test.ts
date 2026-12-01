@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Componente, Mapa } from './formato'
-import { CARTAO, FOLGA_DA_ZONA, PASSO, lados, posicionar } from './grade'
+import { CARTAO, FOLGA_DA_ZONA, PASSO, caixaDaZona, lados, posicionar } from './grade'
 
 const mapa = (componentes: Componente[], zonas: string[] = []): Mapa => ({
   versao: 1,
@@ -109,6 +109,19 @@ describe('posicionar', () => {
       ),
     )
     expect(l.problemas).toEqual([{ tipo: 'aviso', texto: '"s" fica dentro da zona "z", mas não é dela' }])
+  })
+})
+
+describe('caixaDaZona', () => {
+  it('dá a caixa da zona pelas células dos cartões dela, com a folga, como o posicionar', () => {
+    const zona = { id: 'z', nome: 'z' }
+    expect(caixaDaZona(zona, [{ coluna: 2, linha: 2 }, { coluna: 1, linha: 1 }])).toEqual({
+      zona,
+      x: PASSO.x - FOLGA_DA_ZONA,
+      y: PASSO.y - FOLGA_DA_ZONA,
+      largura: PASSO.x + CARTAO.largura + 2 * FOLGA_DA_ZONA,
+      altura: PASSO.y + CARTAO.altura + 2 * FOLGA_DA_ZONA,
+    })
   })
 })
 

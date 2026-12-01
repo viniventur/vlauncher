@@ -1,7 +1,7 @@
 import { chaveDoNome } from '../apps'
 import { caminho, type Aresta } from './fluxos'
 import type { Componente, Fluxo, Mapa, Problema, Zona } from './formato'
-import { CARTAO, PASSO, lados, posicionar, type Lado } from './grade'
+import { CARTAO, PASSO, caixaDaZona, lados, posicionar, type Lado } from './grade'
 
 // O que o canvas desenha, com as chaves finais: os cartões, as zonas, as setas e os fluxos de um mapa só (o
 // painel de um app) ou de vários juntos, um quadro por app (o subgrupo, com o front e a API em repositórios
@@ -116,6 +116,15 @@ interface Destino {
   semEntrada?: EntradaDoDesenho
 }
 
+// Uma seta antes de sair a repetida: o app do mapa dela, o app de cujo quadro ela sai (quando sai de uma
+// referência resolvida) e o aviso da entrada que falta, que só entra se a seta ficar.
+interface Montada {
+  seta: SetaDesenhada
+  entrada: EntradaDoDesenho
+  saida: EntradaDoDesenho | null
+  aviso?: string
+}
+
 const centro = (c: Caixa) => ({ x: c.x + c.largura / 2, y: c.y + c.altura / 2 })
 
 // O menor retângulo que cobre as caixas; null sem nenhuma.
@@ -128,18 +137,36 @@ function cobrir(caixas: Caixa[]): Caixa | null {
   return { x, y, largura, altura }
 }
 
+// Para que apps do desenho os componentes de cada um levam.
+type Apontadas = Map<EntradaDoDesenho, Set<EntradaDoDesenho>>
+
 // Quem aponta para outro app vem antes dele (o front à esquerda da API, no sentido da requisição). Ordenação
-// topológica estável: entre as livres, vence a que veio antes; num ciclo, as que sobram seguem na ordem recebida.
-function ordenar(entradas: EntradaDoDesenho[], aponta: Map<EntradaDoDesenho, Set<EntradaDoDesenho>>) {
+// topológica estável: entre as livres, vence a que veio antes. Quando trava, solta a primeira das que sobram, na
+// ordem recebida, que está num ciclo, e continua: quem fica fora do ciclo ainda vem depois de quem aponta para ele.
+function ordenar(entradas: EntradaDoDesenho[], aponta: Apontadas) {
   const apontadaPor = new Map(entradas.map((e) => [e, 0]))
   for (const alvos of aponta.values()) for (const alvo of alvos) apontadaPor.set(alvo, apontadaPor.get(alvo)! + 1)
   const ordem: EntradaDoDesenho[] = []
-  const livre = () => entradas.find((e) => !ordem.includes(e) && apontadaPor.get(e) === 0)
-  for (let e = livre(); e; e = livre()) {
-    ordem.push(e)
-    for (const alvo of aponta.get(e)!) apontadaPor.set(alvo, apontadaPor.get(alvo)! - 1)
+  while (ordem.length < entradas.length) {
+    const resto = entradas.filter((e) => !ordem.includes(e))
+    // Sem livre, cada uma das que sobram é apontada por outra que sobra: alguma delas está num ciclo.
+    const proxima = resto.find((e) => apontadaPor.get(e) === 0) ?? resto.find((e) => voltaAEla(e, resto, aponta))!
+    ordem.push(proxima)
+    for (const alvo of aponta.get(proxima)!) apontadaPor.set(alvo, apontadaPor.get(alvo)! - 1)
   }
-  return [...ordem, ...entradas.filter((e) => !ordem.includes(e))]
+  return ordem
+}
+
+// A entrada chega a ela mesma andando pelas referências entre as que sobram.
+function voltaAEla(inicio: EntradaDoDesenho, resto: EntradaDoDesenho[], aponta: Apontadas) {
+  const fila = [inicio]
+  for (let i = 0; i < fila.length; i++) {
+    for (const alvo of aponta.get(fila[i]!)!) {
+      if (alvo === inicio) return true
+      if (resto.includes(alvo) && !fila.includes(alvo)) fila.push(alvo)
+    }
+  }
+  return false
 }
 
 export function desenhar(entradas: EntradaDoDesenho[], opcoes: OpcoesDoDesenho): Desenho {
@@ -167,7 +194,7 @@ export function desenhar(entradas: EntradaDoDesenho[], opcoes: OpcoesDoDesenho):
   }
 
   const pecas = new Map<string, Peca>()
-  const aponta = new Map<EntradaDoDesenho, Set<EntradaDoDesenho>>()
+  const aponta: Apontadas = new Map()
   for (const entrada of entradas) {
     const alvos = new Set<EntradaDoDesenho>()
     for (const componente of entrada.mapa?.componentes ?? []) {
@@ -201,9 +228,13 @@ export function desenhar(entradas: EntradaDoDesenho[], opcoes: OpcoesDoDesenho):
   for (const entrada of ordem) {
     const layout = entrada.mapa ? posicionar(entrada.mapa) : null
     for (const problema of layout?.problemas ?? []) anotar(entrada, problema)
-    // Só o que fica desenhado: sem o cartão da referência resolvida e sem a zona que ficou sem nenhum cartão.
+    // Só o que fica desenhado: sem o cartão da referência resolvida; cada zona com a caixa dos cartões que ficam
+    // (a que perdeu um encolhe, sem o buraco; a que ficou sem nenhum sai).
     const cartoes = (layout?.componentes ?? []).filter((p) => !peca(entrada, p.componente.id).alvo)
-    const caixas = (layout?.zonas ?? []).filter((c) => cartoes.some((p) => p.componente.zona === c.zona.id))
+    const caixas = (entrada.mapa?.zonas ?? []).flatMap((zona) => {
+      const celulas = cartoes.filter((p) => p.componente.zona === zona.id)
+      return celulas.length > 0 ? [caixaDaZona(zona, celulas)] : []
+    })
     let dx = 0
     let dy = 0
     if (juntar) {
@@ -245,27 +276,33 @@ export function desenhar(entradas: EntradaDoDesenho[], opcoes: OpcoesDoDesenho):
     }
   }
 
-  // As setas, com as pontas já redirecionadas; a que fica com as duas pontas na mesma chave sai do desenho.
+  // As setas. A ponta que chega numa referência resolvida vai para o destino dela; a que sai dela sai do quadro
+  // do outro app, sem aviso (a entrada é por onde a requisição entra no app, não por onde sai). A seta com as duas
+  // pontas na mesma chave fica de fora.
+  const montadas: Montada[] = []
   for (const entrada of ordem) {
     for (const [i, ligacao] of (entrada.mapa?.ligacoes ?? []).entries()) {
-      const de = destino(entrada, ligacao.de)
+      const { componente: origem, alvo: saida } = peca(entrada, ligacao.de)
+      const de = saida ? chaveDoQuadro(saida.appId) : chaveDe(entrada.appId, ligacao.de)
       const para = destino(entrada, ligacao.para)
-      if (de.chave === para.chave) continue
+      if (de === para.chave) continue
       const seta: SetaDesenhada = {
         chave: `seta:${entrada.appId}:${i}`,
-        de: de.chave,
+        de,
         para: para.chave,
-        ...lados(centros.get(de.chave)!, centros.get(para.chave)!),
+        ...lados(centros.get(de)!, centros.get(para.chave)!),
       }
       if (ligacao.rotulo !== undefined) seta.rotulo = ligacao.rotulo
       if (ligacao.tracejada) seta.tracejada = true
-      desenho.setas.push(seta)
-      const semEntrada = para.semEntrada ?? de.semEntrada
-      if (semEntrada) {
-        const origem = peca(entrada, ligacao.de).componente.nome
-        avisar(entrada, `${semEntrada.nome} não diz a entrada: a seta de ${origem} chega no quadro`)
-      }
+      const aviso = para.semEntrada && `${para.semEntrada.nome} não diz a entrada: a seta de ${origem.nome} chega no quadro`
+      montadas.push({ seta, entrada, saida, aviso })
     }
+  }
+  // A seta que sai do quadro de um app fica de fora quando outra já sai de um cartão dele para o mesmo lugar.
+  for (const { seta, entrada, saida, aviso } of montadas) {
+    if (saida && montadas.some((m) => !m.saida && m.entrada === saida && m.seta.para === seta.para)) continue
+    desenho.setas.push(seta)
+    if (aviso) avisar(entrada, aviso)
   }
 
   // O passo numa referência resolvida dá lugar aos passos do fluxo que ele segue, no outro mapa, expandidos do

@@ -45,6 +45,30 @@ const dentro = (r: Retangulo, c: Celula) =>
 const seCruzam = (a: Retangulo, b: Retangulo) =>
   a.colunaMin <= b.colunaMax && b.colunaMin <= a.colunaMax && a.linhaMin <= b.linhaMax && b.linhaMin <= a.linhaMax
 
+// O retângulo que cobre as células (ao menos uma).
+function retanguloDe(celulas: Celula[]): Retangulo {
+  const colunas = celulas.map((c) => c.coluna)
+  const linhas = celulas.map((c) => c.linha)
+  return {
+    colunaMin: Math.min(...colunas),
+    colunaMax: Math.max(...colunas),
+    linhaMin: Math.min(...linhas),
+    linhaMax: Math.max(...linhas),
+  }
+}
+
+/** A caixa de uma zona pelas células dos cartões dela (ao menos uma): o retângulo delas, com a folga em volta. */
+export function caixaDaZona(zona: Zona, celulas: Celula[]): CaixaDeZona {
+  const r = retanguloDe(celulas)
+  return {
+    zona,
+    x: r.colunaMin * PASSO.x - FOLGA_DA_ZONA,
+    y: r.linhaMin * PASSO.y - FOLGA_DA_ZONA,
+    largura: (r.colunaMax - r.colunaMin) * PASSO.x + CARTAO.largura + 2 * FOLGA_DA_ZONA,
+    altura: (r.linhaMax - r.linhaMin) * PASSO.y + CARTAO.altura + 2 * FOLGA_DA_ZONA,
+  }
+}
+
 export function posicionar(mapa: Mapa): Layout {
   const problemas: Problema[] = []
   const celulas = new Map<string, Celula>()
@@ -100,31 +124,14 @@ export function posicionar(mapa: Mapa): Layout {
     return { componente, coluna, linha, x: coluna * PASSO.x, y: linha * PASSO.y }
   })
 
-  // O retângulo de células de cada zona que tem cartão.
-  const retangulos: { zona: Zona; r: Retangulo }[] = []
+  // As células e o retângulo de cada zona que tem cartão.
+  const retangulos: { zona: Zona; celulas: Celula[]; r: Retangulo }[] = []
   for (const zona of mapa.zonas) {
     const doGrupo = componentes.filter((p) => p.componente.zona === zona.id)
-    if (doGrupo.length === 0) continue
-    const colunas = doGrupo.map((p) => p.coluna)
-    const linhas = doGrupo.map((p) => p.linha)
-    retangulos.push({
-      zona,
-      r: {
-        colunaMin: Math.min(...colunas),
-        colunaMax: Math.max(...colunas),
-        linhaMin: Math.min(...linhas),
-        linhaMax: Math.max(...linhas),
-      },
-    })
+    if (doGrupo.length > 0) retangulos.push({ zona, celulas: doGrupo, r: retanguloDe(doGrupo) })
   }
 
-  const zonas: CaixaDeZona[] = retangulos.map(({ zona, r }) => ({
-    zona,
-    x: r.colunaMin * PASSO.x - FOLGA_DA_ZONA,
-    y: r.linhaMin * PASSO.y - FOLGA_DA_ZONA,
-    largura: (r.colunaMax - r.colunaMin) * PASSO.x + CARTAO.largura + 2 * FOLGA_DA_ZONA,
-    altura: (r.linhaMax - r.linhaMin) * PASSO.y + CARTAO.altura + 2 * FOLGA_DA_ZONA,
-  }))
+  const zonas: CaixaDeZona[] = retangulos.map(({ zona, celulas }) => caixaDaZona(zona, celulas))
 
   for (let i = 0; i < retangulos.length; i++) {
     for (let j = i + 1; j < retangulos.length; j++) {
