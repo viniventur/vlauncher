@@ -43,10 +43,11 @@ sem caçar terminal nem porta presa.
 vlauncher is a Windows desktop app to organize and run the projects you work on. Group your apps,
 define how each one runs (`npm run dev:all`, `docker compose up`...), pick the branch or git worktree
 before running, bundle a front end and its API from separate repositories into a subgroup that runs
-together, follow the output in place and watch each app's CPU, memory and ports. The bundled
-`vl` command line drives it from any terminal, so a dev server started by Claude Code (through the
-included skill) shows up in the launcher too. Built with Tauri 2, Rust and React; the interface is in
-Brazilian Portuguese. [Download the latest installer](../../releases/latest).
+together, follow the output in place, watch each app's CPU, memory and ports, and open each project's
+architecture map, a live canvas drawn from `docs/arquitetura.json` that Claude Code keeps up to date.
+The bundled `vl` command line drives it from any terminal, so a dev server started by Claude Code
+(through the included skill) shows up in the launcher too. Built with Tauri 2, Rust and React; the
+interface is in Brazilian Portuguese. [Download the latest installer](../../releases/latest).
 
 </details>
 
@@ -141,11 +142,35 @@ de cada instante. Mede como o Gerenciador de Tarefas e abre pelo "N rodando" do 
   <img src="docs/monitor-claro.webp" alt="O monitor com três apps rodando há mais de 3 minutos: a CPU e a memória somadas, os gráficos de cada app e os processos da loja-online">
 </picture>
 
+### O mapa de cada projeto
+
+Voltar a um projeto depois de semanas é remontar a arquitetura de cabeça. O botão **Arquitetura**, no
+painel do app, abre o mapa dele num canvas: um cartão para cada parte (o front, a API, o banco, o cache,
+os jobs, as APIs de fora), as zonas tracejadas de onde cada uma roda e as setas de quem chama quem.
+Clique num cartão para ver as pastas, as tecnologias e quem ele chama.
+
+O mapa mora no repositório, em `docs/arquitetura.json`, e muda junto com o código: cada branch e cada
+worktree têm o seu. Quem o mantém é o Claude Code, pela skill `vlauncher-arquitetura`. Num projeto sem
+mapa, **Gerar com o Claude Code** abre uma sessão com o pedido pronto. Quando o compose, um Dockerfile
+ou o `.env.example` mudam depois do mapa, o vlauncher avisa que ele pode estar velho, e **Atualizar com
+o Claude Code** pede a conferência. Aberto, o canvas redesenha sozinho quando o arquivo muda.
+
+E o mapa se mexe. Os pontinhos andam pelas setas, e o que está rodando na sua máquina acende: o app que
+você rodou pelo vlauncher, pela porta, e os contêineres do docker compose. Em **Fluxos**, uma requisição
+anda pelos cartões, passo a passo, com uma frase em cada um. No subgrupo, os mapas dos apps viram um só:
+a seta do front atravessa para a API, no outro repositório, e o fluxo segue por ela.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/arquitetura.webp">
+  <img src="docs/arquitetura-claro.webp" alt="O mapa da api-pagamentos: o Nginx, a API, o Redis, o PostgreSQL e a fila no servidor, o gateway de pagamento de fora, os serviços rodando acesos e o quarto passo do fluxo de cobrança, no gateway">
+</picture>
+
 ### Do terminal e do Claude Code
 
 O `vl`, que vem junto, roda, para e lê a saída dos apps pela linha de comando, e o que sobe por ele
-aparece no vlauncher como qualquer outro. Com a skill que o acompanha, o Claude Code passa a subir os
-servidores por ele. Veja [No terminal e no Claude Code](#no-terminal-e-no-claude-code).
+aparece no vlauncher como qualquer outro. Com as skills que o acompanham, o Claude Code passa a subir os
+servidores por ele e a manter o mapa em dia. Veja
+[No terminal e no Claude Code](#no-terminal-e-no-claude-code).
 
 ```sh
 vl rodar loja-online   # roda a variação padrão e espera o endereço
@@ -183,6 +208,8 @@ roda o que já está no launcher: o app e a variação vêm pelo nome, nunca um 
 | `vl reiniciar [app]` | Para e roda de novo |
 | `vl saida [app]` | As últimas linhas da saída (`-n 200` para mais) |
 | `vl abrir [app]` | Traz o vlauncher, com o painel do app aberto |
+| `vl arquitetura [app]` | Traz o vlauncher, com o mapa da arquitetura do app aberto |
+| `vl arquitetura --validar [app]` | Confere o `docs/arquitetura.json`, sem abrir nada, e diz os problemas |
 
 Sem o nome, vale o app da pasta atual, na worktree em que ela está: dentro de
 `.claude\worktrees\feat-x`, o `vl rodar` roda o app nessa worktree, e o vlauncher passa a mostrá-la em
@@ -190,23 +217,26 @@ Sem o nome, vale o app da pasta atual, na worktree em que ela está: dentro de
 Outras opções: `-v <variação>`, `--local <branch>`, `--sem-esperar` e `--json`.
 
 O nome de um subgrupo vale para todos os apps dele: `vl rodar loja` sobe cada um com a variação
-escolhida no subgrupo e espera os endereços, e `parar`, `reiniciar` e `saida` valem para todos. Com
-`--local`, roda na worktree da branch cada app que a tiver (a mesma feature no front e na API). Se um app
-e um subgrupo tiverem o mesmo nome, diga qual: `vl rodar "subgrupo loja"`.
+escolhida no subgrupo e espera os endereços, e `parar`, `reiniciar` e `saida` valem para todos;
+`vl arquitetura loja` abre os mapas juntos, e o `--validar` confere também as referências entre eles.
+Com `--local`, roda na worktree da branch cada app que a tiver (a mesma feature no front e na API). Se um
+app e um subgrupo tiverem o mesmo nome, diga qual: `vl rodar "subgrupo loja"`.
 
 ### Com o Claude Code
 
 Um servidor que o Claude Code sobe por conta própria (`npm run dev` num shell dele) não aparece no
-vlauncher. A skill `vlauncher` ensina o Claude a usar o `vl`:
+vlauncher. A skill `vlauncher` ensina o Claude a usar o `vl`, e o `vl instalar-skill` a grava junto com
+a `vlauncher-arquitetura`:
 
 ```sh
-vl instalar-skill                         # em ~/.claude (ou na CLAUDE_CONFIG_DIR)
+vl instalar-skill                         # as duas, em ~/.claude (ou na CLAUDE_CONFIG_DIR)
 vl instalar-skill --em ~/.claude-pessoal  # noutra conta
 ```
 
 Depois, numa sessão, "sobe a loja" vira `vl rodar loja`: a loja aparece rodando no vlauncher, com a
-saída e o monitor, e o Claude lê os erros pelo `vl saida`. A skill está em
-[`claude-code/vlauncher/SKILL.md`](claude-code/vlauncher/SKILL.md).
+saída e o monitor, e o Claude lê os erros pelo `vl saida`. A `vlauncher-arquitetura` faz o Claude
+desenhar o mapa de cada projeto, mantê-lo em dia a cada mudança na arquitetura e conferir o que escreveu
+com o `vl arquitetura --validar`. As duas estão em [`claude-code/`](claude-code/).
 
 ## Atalhos
 
@@ -214,7 +244,7 @@ saída e o monitor, e o Claude lê os erros pelo `vl saida`. A skill está em
 | --- | --- |
 | `Ctrl+Alt+Espaço` | De qualquer lugar do Windows: mostra o vlauncher com a busca aberta (ou o esconde) |
 | `Ctrl+K` | Abre a busca |
-| `Esc` | Fecha a busca, o diálogo, o painel ou o monitor |
+| `Esc` | Fecha a busca, o diálogo, o painel, o monitor ou o mapa |
 | `Ctrl+Alt+=` / `Ctrl+Alt+-` | Com o liquid glass: menos ou mais transparente, de 5 em 5 |
 | `Ctrl+Alt+0` | Com o liquid glass: opaco |
 
@@ -261,8 +291,8 @@ quiser conferir ou [gerar o próprio instalador](#desenvolver).
 <br>
 
 Nenhum é obrigatório. Sem o git, cada app roda na pasta dele, sem a escolha de branch e de worktree.
-Sem o Windows Terminal, os atalhos do painel abrem o `cmd`. O Claude Code só entra no botão do painel e
-na skill.
+Sem o Windows Terminal, os atalhos do painel abrem o `cmd`. O Claude Code só entra nos botões do painel
+e do mapa e nas skills.
 
 </details>
 
@@ -318,6 +348,11 @@ Com duas ou mais contas, o botão pergunta qual abrir.
   escreve nele, e o pedido traz o nome de um app e de uma variação, nunca um comando.
 - **O monitor só lê** os processos de cada execução, a CPU e a memória deles e as portas em escuta, como
   o Gerenciador de Tarefas. Nada disso é gravado.
+- **O mapa da arquitetura só lê o `docs/arquitetura.json`** da pasta de cada app, até 1 MB, e nunca
+  escreve nele. Com o canvas aberto e o mapa citando serviços do docker compose, o vlauncher pergunta ao
+  Docker da sua máquina quais contêineres estão de pé (o `docker ps`, sem rede). O aviso de mapa velho
+  sai do git da pasta, também sem rede. O pedido que vai ao Claude Code é montado pelo vlauncher e limpo
+  antes de ir para o terminal.
 - **A interface é fechada**: só conversa com o núcleo pelo IPC do Tauri, a política de conteúdo (CSP) só
   aceita o que vem do próprio app, e as fotos só saem da pasta de imagens dele.
 - **Liquid glass:** para o acrylic não virar uma cor sólida quando a janela perde o foco, o vlauncher diz
@@ -381,8 +416,9 @@ O botão "Baixar para Windows" aponta para a Release mais recente.
 - **[Tauri 2](https://tauri.app)**: o núcleo em Rust inicia e encerra processos (com a árvore inteira),
   mede a CPU e a memória deles, roda o git, lê as pastas, atende o `vl`, fica na bandeja e registra o
   atalho global. O Tauri usa o WebView2 que já vem no Windows, então o instalador tem 2 MB.
-- **React 19, Vite e Tailwind 4** na interface, com [dnd-kit](https://dndkit.com) para arrastar e
-  [zustand](https://zustand.docs.pmnd.rs) para o estado. Os dados são um JSON, sem banco.
+- **React 19, Vite e Tailwind 4** na interface, com [dnd-kit](https://dndkit.com) para arrastar,
+  [React Flow](https://reactflow.dev) para o canvas do mapa e [zustand](https://zustand.docs.pmnd.rs)
+  para o estado. Os dados são um JSON, sem banco.
 
 ```
 src-tauri/src/
@@ -393,15 +429,22 @@ src-tauri/src/
   git.rs         worktrees, branches, criar worktree, trocar branch, copiar .env e .npmrc
   projetos.rs    reconhece o projeto numa pasta e os scripts que sobem o app
   dados.rs       launcher.json e as imagens
-  sistema.rs     VS Code, Windows Terminal, Claude Code, Explorer, navegador
+  sistema.rs     VS Code, Windows Terminal, Claude Code (com o pedido), Explorer, navegador
+  arquitetura.rs o docs/arquitetura.json de uma pasta (até 1 MB), o mapa velho pelo git, os contêineres
+                 pelo docker ps
   janela.rs      bandeja e atalho global
   vidro.rs       o acrylic do liquid glass com a janela sem foco
 src-tauri/instalador/  o gancho do instalador que tira o "Launcher" da 0.1.0
 src/
-  lib/           tipos, a ponte com o Rust (api.ts), os stores, os subgrupos (subgrupos.ts), os apps sem
-                 grupo (semGrupo.ts), o que o vl pede (canal.ts, apps.ts)
-  components/    galeria, capítulo, prancha, subgrupo, painel, monitor, onde rodar, console, diálogos, busca
-claude-code/     a skill vlauncher, que o vl instalar-skill grava
+  lib/                     tipos, a ponte com o Rust (api.ts), os stores, os subgrupos (subgrupos.ts), os
+                           apps sem grupo (semGrupo.ts), o que o vl pede (canal.ts, apps.ts)
+  lib/arquitetura/         o mapa, em funções puras: conferir o arquivo, a grade, o desenho (de um app ou
+                           do subgrupo), os caminhos dos fluxos, o ao vivo, os pedidos ao Claude Code
+  components/              galeria, capítulo, prancha, subgrupo, painel, monitor, onde rodar, console,
+                           diálogos, busca
+  components/arquitetura/  o canvas (carregado na primeira vez que abre), o cartão, a zona, o quadro, a
+                           seta, a gaveta, a barra do fluxo, a faixa de avisos
+claude-code/     as skills vlauncher e vlauncher-arquitetura, que o vl instalar-skill grava
 ```
 
 </details>

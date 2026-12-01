@@ -243,7 +243,8 @@ export const chaveDoQuadro = (appId: string) => `quadro:${appId}`
   `repositorio` dela ou pelo nome, sem diferenciar maiúsculas (`chaveDoNome` de `apps.ts`).
 - A referência resolvida some: as setas e os passos que chegavam nela vão para a `entrada` do outro mapa;
   sem `entrada` (ou sem mapa), para o quadro dele (`chaveDoQuadro`), e, sem `entrada` num mapa que existe,
-  aviso "X não diz a entrada: a seta de Y chega no quadro".
+  um aviso do app que não diz a entrada (é o mapa dele que precisa mudar): "O mapa não diz a entrada: a
+  seta de Y, de Z, chega no quadro", com Y o componente de onde a seta sai e Z o app dele.
 - `segue` no mapa juntado: o passo dá lugar aos passos do fluxo citado no outro mapa (expandidos do mesmo
   jeito); depois deles, o fluxo continua. Fluxo citado que não existe: aviso, e o passo fica (com o `em`
   redirecionado). Ciclo: aviso "O fluxo X volta para ele mesmo pelo segue", e o passo fica.
