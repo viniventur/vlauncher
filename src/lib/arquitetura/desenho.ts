@@ -1,7 +1,8 @@
 import { chaveDoNome } from '../apps'
-import { caminho, type Aresta } from './fluxos'
+import { caminho, type Aresta, type Trecho } from './fluxos'
 import type { Componente, Fluxo, Mapa, Problema, Zona } from './formato'
 import { CARTAO, PASSO, caixaDaZona, lados, posicionar, type Lado } from './grade'
+import { ordenar, type Apontadas } from './ordem'
 
 // O que o canvas desenha, com as chaves finais: os cartões, as zonas, as setas e os fluxos de um mapa só (o
 // painel de um app) ou de vários juntos, um quadro por app (o subgrupo, com o front e a API em repositórios
@@ -139,51 +140,50 @@ function cobrir(caixas: Caixa[]): Caixa | null {
   return { x, y, largura, altura }
 }
 
-// Para que apps do desenho os componentes de cada um levam.
-type Apontadas = Map<EntradaDoDesenho, Set<EntradaDoDesenho>>
-
-// Quem aponta para outro app vem antes dele (o front à esquerda da API, no sentido da requisição). Ordenação
-// topológica estável: entre as livres, vence a que veio antes. Quando trava, solta a primeira das que sobram, na
-// ordem recebida, que está num ciclo, e continua: quem fica fora do ciclo ainda vem depois de quem aponta para ele.
-function ordenar(entradas: EntradaDoDesenho[], aponta: Apontadas) {
-  const apontadaPor = new Map(entradas.map((e) => [e, 0]))
-  for (const alvos of aponta.values()) for (const alvo of alvos) apontadaPor.set(alvo, apontadaPor.get(alvo)! + 1)
-  const ordem: EntradaDoDesenho[] = []
-  while (ordem.length < entradas.length) {
-    const resto = entradas.filter((e) => !ordem.includes(e))
-    // Sem livre, cada uma das que sobram é apontada por outra que sobra: alguma delas está num ciclo.
-    const proxima = resto.find((e) => apontadaPor.get(e) === 0) ?? resto.find((e) => voltaAEla(e, resto, aponta))!
-    ordem.push(proxima)
-    for (const alvo of aponta.get(proxima)!) apontadaPor.set(alvo, apontadaPor.get(alvo)! - 1)
+// Os trechos que saem do nó por essas arestas, andando nos dois sentidos, na ordem delas.
+function trechosDe(no: string, arestas: Aresta[]): Trecho[] {
+  const trechos: Trecho[] = []
+  for (const a of arestas) {
+    if (a.de === no) trechos.push({ aresta: a.chave, de: a.de, para: a.para, volta: false })
+    else if (a.para === no) trechos.push({ aresta: a.chave, de: a.para, para: a.de, volta: true })
   }
-  return ordem
-}
-
-// A entrada chega a ela mesma andando pelas referências entre as que sobram.
-function voltaAEla(inicio: EntradaDoDesenho, resto: EntradaDoDesenho[], aponta: Apontadas) {
-  const fila = [inicio]
-  for (let i = 0; i < fila.length; i++) {
-    for (const alvo of aponta.get(fila[i]!)!) {
-      if (alvo === inicio) return true
-      if (resto.includes(alvo) && !fila.includes(alvo)) fila.push(alvo)
-    }
-  }
-  return false
+  return trechos
 }
 
 /**
- * As arestas da busca de caminho dos fluxos: as setas e, com quadros, uma ligação invisível de cada quadro com cada
- * cartão do app dele (a chave começa com `dentro:`), porque o quadro representa o app inteiro: entra e sai por
- * qualquer cartão dele. O canvas pula a viagem nesses trechos.
+ * O caminho de um passo do fluxo ao seguinte. Primeiro só pelas setas. Se elas não bastam e há quadros, também
+ * pelas ligações invisíveis entre cada quadro e os cartões do app dele (o quadro representa o app inteiro: entra e
+ * sai por qualquer cartão), com a chave `dentro:${quadro}:${cartao}`. Duas invisíveis seguidas não valem, para não
+ * cortar caminho por dentro do app (cartão → quadro → cartão). O canvas pula a viagem nos trechos `dentro:`.
  */
-export function arestasDoCaminho(desenho: Desenho): Aresta[] {
-  const setas = desenho.setas.map(({ chave, de, para }) => ({ chave, de, para }))
-  const dentro = desenho.quadros.flatMap((quadro) =>
+export function caminhoNoDesenho(desenho: Desenho, de: string, para: string): Trecho[] | null {
+  const setas = desenho.setas.map((s) => ({ chave: s.chave, de: s.de, para: s.para }))
+  const pelasSetas = caminho(setas, de, para)
+  if (pelasSetas || desenho.quadros.length === 0) return pelasSetas
+  const invisiveis = desenho.quadros.flatMap((q) =>
     desenho.cartoes
-      .filter((cartao) => cartao.appId === quadro.appId)
-      .map((cartao) => ({ chave: `dentro:${quadro.chave}:${cartao.chave}`, de: quadro.chave, para: cartao.chave })),
+      .filter((c) => c.appId === q.appId)
+      .map((c) => ({ chave: `dentro:${q.chave}:${c.chave}`, de: q.chave, para: c.chave })),
   )
-  return [...setas, ...dentro]
+  // Busca em largura em que o estado é o nó e se chegou nele por uma invisível; no empate, as setas vêm antes.
+  const estado = (no: string, invisivel: boolean) => `${invisivel ? 1 : 0}${no}`
+  const vistos = new Set([estado(de, false)])
+  const fila: { no: string; invisivel: boolean; trechos: Trecho[] }[] = [{ no: de, invisivel: false, trechos: [] }]
+  for (let i = 0; i < fila.length; i++) {
+    const atual = fila[i]!
+    const seguintes = [
+      ...trechosDe(atual.no, setas).map((trecho) => ({ trecho, invisivel: false })),
+      ...(atual.invisivel ? [] : trechosDe(atual.no, invisiveis).map((trecho) => ({ trecho, invisivel: true }))),
+    ]
+    for (const { trecho, invisivel } of seguintes) {
+      if (vistos.has(estado(trecho.para, invisivel))) continue
+      vistos.add(estado(trecho.para, invisivel))
+      const trechos = [...atual.trechos, trecho]
+      if (trecho.para === para) return trechos
+      fila.push({ no: trecho.para, invisivel, trechos })
+    }
+  }
+  return null
 }
 
 export function desenhar(entradas: EntradaDoDesenho[], opcoes: OpcoesDoDesenho): Desenho {
@@ -211,7 +211,7 @@ export function desenhar(entradas: EntradaDoDesenho[], opcoes: OpcoesDoDesenho):
   }
 
   const pecas = new Map<string, Peca>()
-  const aponta: Apontadas = new Map()
+  const aponta: Apontadas<EntradaDoDesenho> = new Map()
   for (const entrada of entradas) {
     const alvos = new Set<EntradaDoDesenho>()
     for (const componente of entrada.mapa?.componentes ?? []) {
@@ -354,8 +354,8 @@ export function desenhar(entradas: EntradaDoDesenho[], opcoes: OpcoesDoDesenho):
     return passos
   }
 
-  // Os fluxos, e o aviso de cada passo a que não se chega a partir do anterior (pelas setas e pelos quadros).
-  const arestas = arestasDoCaminho(desenho)
+  // Os fluxos, e o aviso de cada passo a que não se chega a partir do anterior (pelas setas e, se elas não
+  // bastam, pelos quadros).
   for (const entrada of ordem) {
     for (const fluxo of entrada.mapa?.fluxos ?? []) {
       const passos = expandir(entrada, fluxo, [])
@@ -364,7 +364,7 @@ export function desenhar(entradas: EntradaDoDesenho[], opcoes: OpcoesDoDesenho):
       for (let i = 1; i < passos.length; i++) {
         const de = passos[i - 1]!.em
         const para = passos[i]!.em
-        if (caminho(arestas, de, para)) continue
+        if (caminhoNoDesenho(desenho, de, para)) continue
         avisar(entrada, `No fluxo ${fluxo.nome}, não há caminho de ${nomes.get(de)} até ${nomes.get(para)}`)
       }
     }
