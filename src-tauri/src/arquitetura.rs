@@ -210,11 +210,25 @@ fn rodar_com_limite(mut programa: Command, limite: Duration) -> Option<String> {
     }
 }
 
+/// O `docker ps` dos contêineres do docker compose, parados também. Os do `docker compose run` (o oneoff,
+/// um comando avulso que sobe e sai) ficam de fora: não são o serviço no ar. Os filtros de etiqueta se
+/// somam, e o filtro do oneoff é o que o próprio compose usa.
+const ARGUMENTOS_DO_DOCKER: [&str; 8] = [
+    "ps",
+    "-a",
+    "--filter",
+    "label=com.docker.compose.project",
+    "--filter",
+    "label=com.docker.compose.oneoff=False",
+    "--format",
+    FORMATO_DO_DOCKER,
+];
+
 /// Os contêineres do docker compose da máquina, parados também (uma pergunta serve a todos os apps).
 /// None: o Docker fora do ar, sem o Docker, ou sem resposta no limite.
 fn perguntar_ao_docker() -> Option<Vec<Conteiner>> {
     let mut docker = comando("docker");
-    docker.args(["ps", "-a", "--filter", "label=com.docker.compose.project", "--format", FORMATO_DO_DOCKER]);
+    docker.args(ARGUMENTOS_DO_DOCKER);
     rodar_com_limite(docker, LIMITE_DO_DOCKER).map(|saida| ler_conteineres(&saida))
 }
 

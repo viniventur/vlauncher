@@ -305,8 +305,10 @@ Um componente com `vivo` ganha um ponto no cartão:
 - **A porta** vem do monitor, que já mede as portas de cada execução de 2 em 2 s.
 - **O contêiner**: os contêineres não ficam na árvore de processos do app, então, com o canvas aberto e o
   mapa tendo algum `servico`, o vlauncher pergunta ao Docker, de 3 em 3 s, pelos contêineres do compose (o
-  `docker ps -a` com as etiquetas `com.docker.compose.project.working_dir` e `com.docker.compose.service`).
-  Vale o contêiner cuja pasta é a escolhida em "Onde rodar", comparada sem diferenciar maiúsculas e barras.
+  `docker ps -a` com as etiquetas `com.docker.compose.project.working_dir` e `com.docker.compose.service`,
+  sem os do `docker compose run`, com o filtro `label=com.docker.compose.oneoff=False`). Valem os contêineres
+  cuja pasta é a escolhida em "Onde rodar", comparada sem diferenciar maiúsculas e barras; com mais de um do
+  mesmo serviço (o `--scale`, um que ficou parado de uma subida antiga), vale o melhor estado entre eles.
   Isso pega também o que subiu com `-d` e continuou no ar depois que a variação acabou (o `docker compose up
   -d db redis && cd backend && pnpm dev`).
 - Quando as duas fontes dizem coisas diferentes, vale a melhor: rodando ganha de subindo, que ganha de com

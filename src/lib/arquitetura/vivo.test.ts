@@ -56,6 +56,19 @@ describe('estadoDoComponente', () => {
     const f = fontes({ conteineres: [conteiner('running', 'starting')] })
     expect(estadoDoComponente({ servico: 'api' }, f)).toBe('subindo')
   })
+  it('dois contêineres do mesmo serviço na pasta: vale o melhor, em qualquer ordem', () => {
+    const parado = conteiner('exited')
+    const rodando = conteiner('running', 'healthy')
+    expect(estadoDoComponente({ servico: 'api' }, fontes({ conteineres: [parado, rodando] }))).toBe('rodando')
+    expect(estadoDoComponente({ servico: 'api' }, fontes({ conteineres: [rodando, parado] }))).toBe('rodando')
+    const subindo = conteiner('running', 'starting')
+    const falha = conteiner('restarting')
+    expect(estadoDoComponente({ servico: 'api' }, fontes({ conteineres: [falha, parado, subindo] }))).toBe('subindo')
+    expect(estadoDoComponente({ servico: 'api' }, fontes({ conteineres: [parado, falha] }))).toBe('falha')
+    // O melhor de outra pasta não conta.
+    const deOutraPasta = { ...rodando, pasta: 'C:/outra' }
+    expect(estadoDoComponente({ servico: 'api' }, fontes({ conteineres: [deOutraPasta, parado] }))).toBe('parado')
+  })
   it('serviço sem contêiner é parado', () => {
     const f = fontes({ conteineres: [conteiner('running', null, 'outro')] })
     expect(estadoDoComponente({ servico: 'api' }, f)).toBe('parado')

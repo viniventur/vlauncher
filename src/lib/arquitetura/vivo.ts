@@ -23,16 +23,22 @@ export function estadoDoConteiner(c: Conteiner): Estado {
   return 'parado'
 }
 
-/** `null` quando não há como saber (sem `vivo`, ou o Docker sem resposta). */
+/** Do melhor para o pior: rodando ganha de subindo, que ganha de com falha, que ganha de parado. */
+const DO_MELHOR_AO_PIOR: Estado[] = ['rodando', 'subindo', 'falha', 'parado']
+
+/**
+ * `null` quando não há como saber (sem `vivo`, ou o Docker sem resposta). Um serviço pode ter mais de um contêiner
+ * na pasta (o `--scale`, o que ficou parado de uma subida antiga): vale o melhor estado entre eles.
+ */
 export function estadoDoComponente(vivo: Vivo | undefined, fontes: FontesDoVivo): Estado | null {
   if (!vivo || (vivo.servico === undefined && vivo.porta === undefined)) return null
   if (vivo.porta !== undefined && fontes.portas.includes(vivo.porta)) return 'rodando'
   if (vivo.servico !== undefined) {
     if (fontes.conteineres === null) return null
-    const c = fontes.conteineres.find(
-      (x) => x.servico === vivo.servico && mesmaPasta(x.pasta, fontes.pasta),
-    )
-    return c ? estadoDoConteiner(c) : 'parado'
+    const estados = fontes.conteineres
+      .filter((x) => x.servico === vivo.servico && mesmaPasta(x.pasta, fontes.pasta))
+      .map(estadoDoConteiner)
+    return DO_MELHOR_AO_PIOR.find((e) => estados.includes(e)) ?? 'parado'
   }
   return 'parado'
 }
