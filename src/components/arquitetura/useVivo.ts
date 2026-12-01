@@ -69,6 +69,8 @@ function useConteineres(ativo: boolean): Conteiner[] | null | undefined {
     return () => {
       aberto = false
       window.clearTimeout(espera)
+      // A lista desta vez não vale para a próxima (o desenho que volta a ter serviço): até a resposta, sem ponto.
+      setConteineres(undefined)
     }
   }, [ativo])
 

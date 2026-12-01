@@ -94,6 +94,15 @@ export function fluxosDoCartao(desenho: Desenho, chave: string): FluxoDesenhado[
   )
 }
 
+/**
+ * O cartão que uma tecla escolhe: o Enter ou o Espaço com o foco no próprio nó do cartão. Com o foco num botão de
+ * dentro dele (o "↗ em X" da referência), nada: a tecla é do botão.
+ */
+export function cartaoPeloTeclado(tecla: string, foco: { no: string | null; noProprio: boolean }): string | null {
+  if (tecla !== 'Enter' && tecla !== ' ') return null
+  return foco.noProprio ? foco.no : null
+}
+
 /** A câmera do React Flow: o deslocamento, em pixels da tela, e o zoom. */
 export interface Vista {
   x: number

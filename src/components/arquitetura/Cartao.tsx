@@ -1,5 +1,5 @@
 // Um componente do mapa: o ícone num ladrilho de tinta, o nome na serifa e o papel embaixo; no canto, o ponto do
-// estado ao vivo. Clicar escolhe o cartão (a gaveta abre nele, e ele ganha o contorno do destaque); o mouse em cima
+// estado ao vivo. Clicar escolhe o cartão (a gaveta abre nele, e ele ganha o contorno de tinta); o mouse em cima
 // realça as setas dele. O cartão que é o mapa de outro repositório fica tracejado, com "↗ em <repositório>", que
 // abre o mapa daquele app.
 

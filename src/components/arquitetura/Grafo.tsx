@@ -12,6 +12,7 @@ import {
   ReactFlowProvider,
   useReactFlow,
   useStore,
+  type AriaLabelConfig,
   type EdgeTypes,
   type FitViewOptions,
   type NodeTypes,
@@ -21,7 +22,7 @@ import { useEffect, useMemo, useRef, type KeyboardEvent, type MouseEvent } from 
 import type { Desenho } from '../../lib/arquitetura/desenho'
 import { CARTAO } from '../../lib/arquitetura/grade'
 import { Cartao } from './Cartao'
-import { vistaQueMostra } from './cartoes'
+import { cartaoPeloTeclado, vistaQueMostra } from './cartoes'
 import { useCanvas } from './contexto'
 import { chavesDosNos, elementosDoDesenho, type ArestaDoMapa, type NoDoMapa } from './elementos'
 import { Quadro } from './Quadro'
@@ -30,6 +31,14 @@ import { Zona } from './Zona'
 
 const TIPOS_DE_NO: NodeTypes = { cartao: Cartao, zona: Zona, quadro: Quadro }
 const TIPOS_DE_ARESTA: EdgeTypes = { seta: Seta }
+
+// O que o leitor de tela ouve no mapa, em português. O React Flow lê a descrição do nó focável na chave
+// keyboardDisabled (com o teclado ligado); as duas dizem o mesmo.
+const ACESSIBILIDADE: Partial<AriaLabelConfig> = {
+  'node.a11yDescription.default': 'Enter abre os detalhes do componente.',
+  'node.a11yDescription.keyboardDisabled': 'Enter abre os detalhes do componente.',
+  'edge.a11yDescription.default': 'Uma ligação entre dois componentes.',
+}
 
 // Um mapa pequeno não cresce além do tamanho de verdade dos cartões.
 const ENQUADRAR: FitViewOptions = { padding: 0.15, maxZoom: 1 }
@@ -64,12 +73,13 @@ function Prancheta({ desenho }: { desenho: Desenho }) {
   }
 
   const { escolhido, escolher } = useCanvas()
+  // Só o Enter no próprio nó: o que sobe de um botão de dentro dele (o "↗ em X") é do botão.
   const escolherPeloTeclado = (e: KeyboardEvent) => {
-    if (e.key !== 'Enter' && e.key !== ' ') return
     const no = (e.target as Element).closest<HTMLElement>('.react-flow__node-cartao')
-    if (!no?.dataset.id) return
+    const chave = cartaoPeloTeclado(e.key, { no: no?.dataset.id ?? null, noProprio: no !== null && e.target === no })
+    if (chave === null) return
     e.preventDefault()
-    escolher(no.dataset.id)
+    escolher(chave)
   }
   useMostrarEscolhido(desenho, escolhido)
 
@@ -96,6 +106,7 @@ function Prancheta({ desenho }: { desenho: Desenho }) {
       fitView
       fitViewOptions={ENQUADRAR}
       proOptions={{ hideAttribution: true }}
+      ariaLabelConfig={ACESSIBILIDADE}
       className="mapa-arquitetura"
     >
       <Pontas />

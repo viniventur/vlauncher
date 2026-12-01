@@ -45,7 +45,8 @@
   background-color: color-mix(in oklch, var(--elevada) 70%, transparent);
   box-shadow: none;
 }
-/* O mouse em cima firma a borda; o cartão escolhido (o da gaveta) ganha o contorno do destaque, de 2 px. */
+/* O mouse em cima firma a borda; o cartão escolhido (o da gaveta) ganha o contorno de tinta, de 2 px (o ciano fica
+   para o que roda e para o fluxo). */
 .cartao-arquitetura {
   transition: border-color 150ms var(--ease-quart);
 }
@@ -53,9 +54,9 @@
   border-color: color-mix(in oklch, var(--texto) 45%, var(--linha));
 }
 .cartao-arquitetura.escolhido {
-  border-color: var(--destaque);
+  border-color: var(--texto);
   box-shadow:
-    0 0 0 1px var(--destaque),
+    0 0 0 1px var(--texto),
     0 1px 2px color-mix(in oklch, var(--color-tinta-1) 10%, transparent);
 }
 

@@ -6,6 +6,7 @@ import type { FontesDoVivo } from '../../lib/arquitetura/vivo'
 import type { Conteiner } from '../../lib/tipos'
 import {
   caminhoNaPasta,
+  cartaoPeloTeclado,
   estadosDosCartoes,
   fluxosDoCartao,
   setasAcesas,
@@ -157,6 +158,23 @@ describe('os fluxos que passam por um cartão', () => {
 
   it('no mapa juntado, com o app na frente', () => {
     expect(nomes(desenhar([loja, api], { quadros: true }), 'a2:gateway')).toContain('loja-online · Fechar a compra')
+  })
+})
+
+describe('o cartão que o teclado escolhe', () => {
+  it('o Enter ou o Espaço no próprio nó do cartão o escolhem', () => {
+    expect(cartaoPeloTeclado('Enter', { no: 'a2:api', noProprio: true })).toBe('a2:api')
+    expect(cartaoPeloTeclado(' ', { no: 'a2:api', noProprio: true })).toBe('a2:api')
+  })
+
+  it('num botão de dentro do cartão (o "↗ em X"), a tecla é do botão', () => {
+    expect(cartaoPeloTeclado('Enter', { no: 'a1:pagamentos', noProprio: false })).toBeNull()
+    expect(cartaoPeloTeclado(' ', { no: 'a1:pagamentos', noProprio: false })).toBeNull()
+  })
+
+  it('outra tecla, ou fora de um cartão, nada', () => {
+    expect(cartaoPeloTeclado('a', { no: 'a2:api', noProprio: true })).toBeNull()
+    expect(cartaoPeloTeclado('Enter', { no: null, noProprio: false })).toBeNull()
   })
 })
 

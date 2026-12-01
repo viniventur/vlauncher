@@ -57,6 +57,7 @@ export function elementosDoDesenho(desenho: Desenho): { nos: NoDoMapa[]; arestas
       focusable: true,
       ariaRole: 'button',
       ariaLabel: cartao.componente.nome,
+      domAttributes: { 'aria-roledescription': 'componente' },
     }),
   )
   const arestas = desenho.setas.map(

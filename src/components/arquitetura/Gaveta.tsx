@@ -202,7 +202,8 @@ function Vizinhos({ lista, escolher }: { lista: Vizinho[]; escolher(chave: strin
 
 /**
  * O foco da gaveta. O cartão escolhido pelo teclado (o Tab e o Enter) passa o foco para a gaveta, e fechá-la o
- * devolve ao cartão; outro cartão volta a rolagem para o começo.
+ * devolve ao cartão. Trocar de cartão por dentro dela (um nome em "Chama") mantém o foco nela: o botão clicado sai
+ * da lista, e o foco que estava nela (ou caiu no body) volta para a gaveta. Outro cartão volta a rolagem para o começo.
  */
 function useFocoDaGaveta(chave: string) {
   const gaveta = useRef<HTMLElement>(null)
@@ -213,7 +214,10 @@ function useFocoDaGaveta(chave: string) {
     const elemento = gaveta.current
     if (!elemento) return
     elemento.scrollTop = 0
-    if (document.activeElement?.matches('.react-flow__node-cartao:focus-visible')) elemento.focus({ preventScroll: true })
+    const foco = document.activeElement
+    const peloTeclado = foco?.matches('.react-flow__node-cartao:focus-visible') ?? false
+    const deDentro = foco === null || foco === document.body || elemento.contains(foco)
+    if (peloTeclado || deDentro) elemento.focus({ preventScroll: true })
   }, [chave])
 
   // Ao fechar (antes de a gaveta sair da página), o foco que estava nela volta ao cartão.

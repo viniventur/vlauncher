@@ -17,7 +17,7 @@ describe('os nós e as arestas do canvas', () => {
     expect(redis).toMatchObject({ type: 'cartao', position: { x: cartao.x, y: cartao.y }, width: CARTAO.largura, height: CARTAO.altura })
     expect(redis).toMatchObject({ draggable: false, selectable: false, connectable: false })
     // O cartão recebe o foco do Tab, como um botão com o nome dele; a zona, não.
-    expect(redis).toMatchObject({ focusable: true, ariaRole: 'button', ariaLabel: 'Redis' })
+    expect(redis).toMatchObject({ focusable: true, ariaRole: 'button', ariaLabel: 'Redis', domAttributes: { 'aria-roledescription': 'componente' } })
     expect(redis.data).toEqual({ cartao })
     const servidor = nos.find((n) => n.id === 'zona:a2:servidor')!
     const zona = desenho.zonas.find((z) => z.chave === 'zona:a2:servidor')!
