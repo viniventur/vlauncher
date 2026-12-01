@@ -4,7 +4,15 @@
 import { create } from 'zustand'
 
 /** De quem é o mapa da arquitetura aberto: de um app, ou de um subgrupo (os mapas dos apps dele juntos). */
-export type AlvoDaArquitetura = { tipo: 'app' | 'subgrupo'; id: string }
+export type AlvoDaArquitetura = {
+  tipo: 'app' | 'subgrupo'
+  id: string
+  /**
+   * A pasta e o local de cada app (pelo id) quando o `vl arquitetura` veio de uma worktree. O canvas usa isso
+   * no lugar de `pastaDoApp`/`localDoApp`.
+   */
+  pastas?: Record<string, { pasta: string; local: string }>
+}
 
 export type Dialogo =
   | { tipo: 'grupo'; id?: string; pasta?: string; depoisImportar?: boolean }

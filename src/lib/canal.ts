@@ -7,6 +7,7 @@
 
 import { api } from './api'
 import { acharVariacao, acharWorktree, appsDaPasta, localDoApp, pastaDoApp, pastaNaWorktree, Recusa, todosOsApps, variacaoPadrao } from './apps'
+import { pastasDaWorktree, textoAoAbrir } from './arquitetura/abrir'
 import { ARQUIVO_DO_MAPA } from './arquitetura/formato'
 import { conferirApp, conferirSubgrupo, type Arquivo, type MapaAConferir } from './arquitetura/validar'
 import { useConfig } from './config'
@@ -207,13 +208,15 @@ async function abrir(pedido: PedidoDoCanal): Promise<RespostaDoCanal> {
  */
 async function arquitetura(pedido: PedidoDoCanal): Promise<RespostaDoCanal> {
   if (pedido.args.validar) return validarArquitetura(pedido)
-  const { achado } = await achar(pedido)
+  const { achado, onde } = await achar(pedido)
   const { abrirArquitetura } = useUi.getState()
-  if (achado.subgrupo) abrirArquitetura({ tipo: 'subgrupo', id: achado.subgrupo.id })
-  else abrirArquitetura({ tipo: 'app', id: achado.app.id })
+  const apps = achado.subgrupo ? achado.apps : [achado.app]
+  const pastas = pastasDaWorktree(apps, onde)
+  const alvo = achado.subgrupo ? ({ tipo: 'subgrupo', id: achado.subgrupo.id } as const) : ({ tipo: 'app', id: achado.app.id } as const)
+  abrirArquitetura(pastas ? { ...alvo, pastas } : alvo)
   await api.mostrarJanela()
-  const nome = achado.subgrupo ? `do subgrupo ${achado.subgrupo.nome}` : `de ${achado.app.nome}`
-  return { ok: true, texto: `Abri o mapa da arquitetura ${nome}.` }
+  const nome = achado.subgrupo ? achado.subgrupo.nome : achado.app.nome
+  return { ok: true, texto: textoAoAbrir(alvo.tipo, nome, apps, pastas) }
 }
 
 /**
