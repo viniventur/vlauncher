@@ -12,7 +12,6 @@ type Solto = Record<string, unknown>
 const ehObjeto = (v: unknown): v is Solto => typeof v === 'object' && v !== null && !Array.isArray(v)
 const texto = (v: unknown): string | undefined => (typeof v === 'string' ? v : undefined)
 const inteiro = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v)
-const lista = (v: unknown): unknown[] => (Array.isArray(v) ? v : [])
 
 // A linha e a coluna do erro do JSON.parse. O Node traz "(line N column M)"; o WebView2 pode trazer só
 // "position N", e aí a gente conta no texto. Sem nenhum dos dois, não há posição.
@@ -34,17 +33,16 @@ function textoOpcional<T extends object>(origem: Solto, destino: T, campos: (key
   }
 }
 
-function listaDeTextos(v: unknown): string[] | undefined {
-  if (!Array.isArray(v)) return undefined
-  return v.filter((x): x is string => typeof x === 'string')
-}
-
-function lerVivo(v: unknown): Vivo | undefined {
+// A porta inválida (em texto, fracionária, fora de 1 a 65535) fica de fora, com o aviso de quem chama.
+function lerVivo(v: unknown, portaInvalida: () => void): Vivo | undefined {
   if (!ehObjeto(v)) return undefined
   const vivo: Vivo = {}
   const servico = texto(v.servico)
   if (servico !== undefined) vivo.servico = servico
-  if (inteiro(v.porta) && v.porta >= 1 && v.porta <= 65535) vivo.porta = v.porta
+  if (v.porta !== undefined) {
+    if (inteiro(v.porta) && v.porta >= 1 && v.porta <= 65535) vivo.porta = v.porta
+    else portaInvalida()
+  }
   return Object.keys(vivo).length > 0 ? vivo : undefined
 }
 
@@ -52,6 +50,23 @@ export function lerMapa(fonte: string): Conferido {
   const problemas: Problema[] = []
   const erro = (t: string) => problemas.push({ tipo: 'erro', texto: t })
   const aviso = (t: string) => problemas.push({ tipo: 'aviso', texto: t })
+  const naoELista = (campo: string, de = '') => aviso(`O campo "${campo}"${de} não é uma lista; ele foi ignorado`)
+  // Uma lista do mapa: sem o campo, vazia; com outra coisa no lugar (um objeto, um texto), vazia e com o aviso.
+  const lista = (v: unknown, campo: string): unknown[] => {
+    if (Array.isArray(v)) return v
+    if (v !== undefined) naoELista(campo)
+    return []
+  }
+  // As tecnologias e as pastas: só os itens de texto. Sem o campo, nenhuma; com outra coisa no lugar, nenhuma e o aviso.
+  const textosDoComponente = (c: Solto, campo: 'tecnologias' | 'pastas', id: string): string[] | undefined => {
+    const v = c[campo]
+    if (v === undefined) return undefined
+    if (!Array.isArray(v)) {
+      naoELista(campo, ` do componente "${id}"`)
+      return undefined
+    }
+    return v.filter((x): x is string => typeof x === 'string')
+  }
 
   let bruto: unknown
   try {
@@ -69,6 +84,8 @@ export function lerMapa(fonte: string): Conferido {
   let versao = 1
   if (typeof bruto.versao !== 'number' || !Number.isFinite(bruto.versao)) {
     erro('A versão do mapa falta ou não é um número')
+  } else if (!Number.isInteger(bruto.versao) || bruto.versao < 1) {
+    erro(`A versão do mapa é um número inteiro a partir de 1, e veio ${bruto.versao}`)
   } else if (bruto.versao > VERSAO_DO_MAPA) {
     erro(`Este mapa é de um vlauncher mais novo (versão ${bruto.versao})`)
     versao = bruto.versao
@@ -79,7 +96,7 @@ export function lerMapa(fonte: string): Conferido {
   // Zonas
   const zonas: Zona[] = []
   const idsDeZonas = new Set<string>()
-  for (const z of lista(bruto.zonas)) {
+  for (const z of lista(bruto.zonas, 'zonas')) {
     const id = ehObjeto(z) ? texto(z.id) : undefined
     const nome = ehObjeto(z) ? texto(z.nome) : undefined
     if (!ehObjeto(z) || !id || nome === undefined) {
@@ -93,13 +110,20 @@ export function lerMapa(fonte: string): Conferido {
     idsDeZonas.add(id)
     const zona: Zona = { id, nome }
     textoOpcional(z, zona, ['icone'])
+    if (zona.icone !== undefined && !Object.hasOwn(ICONES, zona.icone)) {
+      aviso(`A zona "${id}" usa o ícone "${zona.icone}", que não está na lista; vai para a caixa`)
+    }
     zonas.push(zona)
   }
 
   // Componentes
   const componentes: Componente[] = []
   const idsDeComponentes = new Set<string>()
-  for (const c of lista(bruto.componentes)) {
+  // A única lista obrigatória: sem ela, não há o que desenhar.
+  if (!Array.isArray(bruto.componentes)) {
+    erro(bruto.componentes === undefined ? 'Falta o campo "componentes", a lista dos componentes' : 'O campo "componentes" não é uma lista')
+  }
+  for (const c of Array.isArray(bruto.componentes) ? bruto.componentes : []) {
     const id = ehObjeto(c) ? texto(c.id) : undefined
     const nome = ehObjeto(c) ? texto(c.nome) : undefined
     if (!ehObjeto(c) || !id || nome === undefined) {
@@ -118,6 +142,12 @@ export function lerMapa(fonte: string): Conferido {
       if (inteiro(c[campo]) && c[campo] >= 0) comp[campo] = c[campo]
       else aviso(`O componente "${id}" tem ${campo} inválida; ela foi ignorada`)
     }
+    // Só uma das duas (e válida; a inválida já tem o aviso acima): a grade o põe como um cartão sem nenhuma.
+    const [soUma, ...outras] = (['coluna', 'linha'] as const).filter((campo) => c[campo] !== undefined)
+    if (soUma !== undefined && outras.length === 0 && comp[soUma] !== undefined) {
+      const falta = soUma === 'coluna' ? 'linha' : 'coluna'
+      aviso(`O componente "${id}" tem a ${soUma} sem a ${falta}; ele foi posto como um cartão sem as duas`)
+    }
     const zona = texto(c.zona)
     if (zona !== undefined) {
       if (idsDeZonas.has(zona)) comp.zona = zona
@@ -126,21 +156,21 @@ export function lerMapa(fonte: string): Conferido {
     if (comp.icone !== undefined && !Object.hasOwn(ICONES, comp.icone)) {
       aviso(`O componente "${id}" usa o ícone "${comp.icone}", que não está na lista; vai para a caixa`)
     }
-    const tecnologias = listaDeTextos(c.tecnologias)
+    const tecnologias = textosDoComponente(c, 'tecnologias', id)
     if (tecnologias) comp.tecnologias = tecnologias
-    const pastas = listaDeTextos(c.pastas)
+    const pastas = textosDoComponente(c, 'pastas', id)
     if (pastas) comp.pastas = pastas
     for (const pasta of pastas ?? []) {
       if (!dentroDaPasta(pasta)) aviso(`O componente "${id}" tem a pasta "${pasta}", fora da pasta do app; ela não abre no VS Code`)
     }
-    const vivo = lerVivo(c.vivo)
+    const vivo = lerVivo(c.vivo, () => aviso(`O componente "${id}" tem a porta do vivo inválida (um número de 1 a 65535, sem aspas); ela foi ignorada`))
     if (vivo) comp.vivo = vivo
     componentes.push(comp)
   }
 
   // Ligações
   const ligacoes: Ligacao[] = []
-  for (const l of lista(bruto.ligacoes)) {
+  for (const l of lista(bruto.ligacoes, 'ligacoes')) {
     const de = ehObjeto(l) ? texto(l.de) : undefined
     const para = ehObjeto(l) ? texto(l.para) : undefined
     if (!ehObjeto(l) || de === undefined || para === undefined) {
@@ -165,7 +195,7 @@ export function lerMapa(fonte: string): Conferido {
   // Fluxos
   const fluxos: Fluxo[] = []
   const idsDeFluxos = new Set<string>()
-  for (const f of lista(bruto.fluxos)) {
+  for (const f of lista(bruto.fluxos, 'fluxos')) {
     const id = ehObjeto(f) ? texto(f.id) : undefined
     const nome = ehObjeto(f) ? texto(f.nome) : undefined
     if (!ehObjeto(f) || !id || nome === undefined) {
@@ -177,8 +207,12 @@ export function lerMapa(fonte: string): Conferido {
       continue
     }
     idsDeFluxos.add(id)
+    if (f.passos !== undefined && !Array.isArray(f.passos)) {
+      aviso(`O campo "passos" do fluxo "${id}" não é uma lista; o fluxo ficou de fora`)
+      continue
+    }
     const passos: Passo[] = []
-    for (const p of lista(f.passos)) {
+    for (const p of lista(f.passos, 'passos')) {
       const em = ehObjeto(p) ? texto(p.em) : undefined
       if (!ehObjeto(p) || em === undefined || !idsDeComponentes.has(em)) {
         erro(`Um passo do fluxo "${id}" cita ${em === undefined ? 'nenhum componente' : `"${em}"`}, que não existe; ele ficou de fora`)

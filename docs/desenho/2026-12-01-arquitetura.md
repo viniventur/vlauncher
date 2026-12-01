@@ -195,15 +195,21 @@ a mesma lista, e um teste confere que as duas não se separam:
 Erros (a parte com erro fica de fora do desenho):
 
 - o JSON que não abre, com a linha e a coluna;
-- `versao` ausente, ou maior que a que o vlauncher conhece;
+- `versao` ausente, que não é um inteiro a partir de 1 (o 0, a negativa, a fracionária), ou maior que a que o
+  vlauncher conhece;
+- a lista `componentes` que falta ou não é uma lista;
 - um componente sem `id` ou sem `nome`, e um `id` repetido (vale o primeiro);
 - uma ligação ou um passo que cita um componente que não existe.
 
 Avisos (desenha mesmo assim):
 
+- `zonas`, `ligacoes`, `fluxos`, `passos`, `tecnologias` ou `pastas` que existem mas não são uma lista (ficam
+  de fora; o fluxo com os `passos` assim também);
+- um componente só com a `coluna` ou só com a `linha` (é posto como um cartão sem as duas);
 - dois cartões na mesma célula (o segundo é posto como um cartão sem coluna e linha);
 - zonas que se sobrepõem;
-- um ícone desconhecido, uma zona que não existe;
+- um ícone desconhecido (no componente ou na zona), uma zona que não existe;
+- a `porta` do `vivo` que não é um número inteiro de 1 a 65535 (`"3333"`, em texto, também), ignorada;
 - uma pasta fora da pasta do app (com a unidade, a barra no começo ou o `..`), que a gaveta não abre;
 - um passo sem caminho pelas ligações (vira uma linha tracejada provisória);
 - uma `entrada`, um `repositorio` ou um `segue` que não acham o que citam.

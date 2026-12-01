@@ -310,13 +310,16 @@ lista de problemas, e sai com código 1 só quando há erro. Fora de um app do l
 o `vl` o abre na bandeja.
 
 - Erro (a parte com erro fica de fora do desenho; corrija antes de terminar): o JSON que não abre, a
-  `versao` que falta (ou maior que 1), um componente sem `id` ou sem `nome`, um `id` repetido, uma
-  ligação ou um passo que cita um componente que não existe.
-- Aviso (desenha assim mesmo, mas vale arrumar): dois cartões na mesma célula, zonas que se
-  sobrepõem, um ícone fora da lista, uma zona que não existe, uma pasta fora da pasta do app (que não
-  abre no VS Code), um passo sem caminho pelas ligações, uma `entrada` que não existe. No subgrupo,
-  também o mapa que não diz a `entrada` (quando outro aponta para ele) e um `segue` que não acha o
-  fluxo no outro mapa.
+  `versao` que falta ou não é um inteiro a partir de 1 (ou é maior que 1), a lista `componentes` que
+  falta ou não é uma lista, um componente sem `id` ou sem `nome`, um `id` repetido, uma ligação ou um
+  passo que cita um componente que não existe.
+- Aviso (desenha assim mesmo, mas vale arrumar): `zonas`, `ligacoes`, `fluxos`, `passos`,
+  `tecnologias` ou `pastas` que não são uma lista (ficam de fora), um componente só com a `coluna` ou
+  só com a `linha`, dois cartões na mesma célula, zonas que se sobrepõem, um ícone fora da lista (no
+  componente ou na zona), uma zona que não existe, a `porta` do `vivo` que não é um número de 1 a
+  65535 (`"3333"`, em texto, não vale), uma pasta fora da pasta do app (que não abre no VS Code), um
+  passo sem caminho pelas ligações, uma `entrada` que não existe. No subgrupo, também o mapa que não
+  diz a `entrada` (quando outro aponta para ele) e um `segue` que não acha o fluxo no outro mapa.
 
 Num sistema em vários repositórios, confira também pelo subgrupo: é só no mapa juntado que o `segue` e
 o `repositorio` são conferidos. Mesmo ali, um `repositorio` que não casa com nenhum app do subgrupo

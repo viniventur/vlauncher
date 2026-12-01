@@ -95,10 +95,66 @@ describe('lerMapa', () => {
     }
   })
 
+  it('versão zero, negativa ou fracionária: erro e o mapa segue como 1', () => {
+    for (const v of [0, -1, 1.5]) {
+      const c = com((m) => (m.versao = v))
+      expect(textos(c, 'erro')).toEqual([`A versão do mapa é um número inteiro a partir de 1, e veio ${v}`])
+      expect(c.mapa?.versao).toBe(1)
+      expect(c.mapa?.componentes).toHaveLength(3)
+    }
+  })
+
   it('versão mais nova: erro e ainda devolve o mapa', () => {
     const c = com((m) => (m.versao = 2))
     expect(textos(c, 'erro')).toEqual(['Este mapa é de um vlauncher mais novo (versão 2)'])
     expect(c.mapa?.componentes).toHaveLength(3)
+  })
+
+  it('sem a lista de componentes, ou com outra coisa no lugar: erro', () => {
+    // As ligações e os passos, sem os componentes, têm o erro deles depois.
+    const sem = com((m) => delete m.componentes)
+    expect(textos(sem, 'erro')[0]).toBe('Falta o campo "componentes", a lista dos componentes')
+    expect(sem.mapa?.componentes).toEqual([])
+    expect(lerMapa('{ "versao": 1 }').problemas).toEqual([{ tipo: 'erro', texto: 'Falta o campo "componentes", a lista dos componentes' }])
+    for (const outra of [{ api: { nome: 'API' } }, 'api', null]) {
+      const c = com((m) => (m.componentes = outra))
+      expect(textos(c, 'erro')[0]).toBe('O campo "componentes" não é uma lista')
+      expect(c.mapa?.componentes).toEqual([])
+      expect(temErro(c.problemas)).toBe(true)
+    }
+  })
+
+  it('as outras listas com outra coisa no lugar: aviso, e ficam vazias', () => {
+    const c = com((m) => {
+      m.zonas = { nuvem: { nome: 'Na nuvem' } }
+      m.ligacoes = 'navegador -> api'
+      m.componentes[1].zona = undefined
+      m.componentes[2].zona = undefined
+    })
+    expect(c.mapa?.zonas).toEqual([])
+    expect(c.mapa?.ligacoes).toEqual([])
+    expect(textos(c, 'aviso')).toEqual(['O campo "zonas" não é uma lista; ele foi ignorado', 'O campo "ligacoes" não é uma lista; ele foi ignorado'])
+
+    const f = com((m) => (m.fluxos = { pedido: m.fluxos[0] }))
+    expect(f.mapa?.fluxos).toEqual([])
+    expect(textos(f, 'aviso')).toEqual(['O campo "fluxos" não é uma lista; ele foi ignorado'])
+  })
+
+  it('os passos, as tecnologias e as pastas com outra coisa no lugar: aviso', () => {
+    const c = com((m) => {
+      m.fluxos[0].passos = { em: 'api', texto: 'x' }
+      m.componentes[1].tecnologias = 'Node'
+      m.componentes[1].pastas = { api: 'src' }
+    })
+    expect(c.mapa?.fluxos).toEqual([])
+    expect(c.mapa?.componentes[1]?.tecnologias).toBeUndefined()
+    expect(c.mapa?.componentes[1]?.pastas).toBeUndefined()
+    expect(textos(c, 'aviso')).toEqual([
+      'O campo "tecnologias" do componente "api" não é uma lista; ele foi ignorado',
+      'O campo "pastas" do componente "api" não é uma lista; ele foi ignorado',
+      'O campo "passos" do fluxo "pedido" não é uma lista; o fluxo ficou de fora',
+    ])
+    expect(textos(c, 'erro')).toEqual([])
   })
 
   it('textos opcionais só entram se forem texto, e listas só com itens de texto', () => {
@@ -152,6 +208,20 @@ describe('lerMapa', () => {
     expect(textos(c, 'aviso')).toHaveLength(2)
   })
 
+  it('só a coluna ou só a linha: aviso, e ele vai para a célula livre', () => {
+    const c = com((m) => {
+      m.componentes[1].coluna = 2
+      m.componentes[2].linha = 1
+    })
+    expect(textos(c, 'aviso')).toEqual([
+      'O componente "api" tem a coluna sem a linha; ele foi posto como um cartão sem as duas',
+      'O componente "banco" tem a linha sem a coluna; ele foi posto como um cartão sem as duas',
+    ])
+    // A coluna inválida sozinha tem só o aviso dela.
+    const invalida = com((m) => (m.componentes[1].coluna = -1))
+    expect(textos(invalida, 'aviso')).toEqual(['O componente "api" tem coluna inválida; ela foi ignorada'])
+  })
+
   it('zona que não existe: aviso e o componente fica solto', () => {
     const c = com((m) => (m.componentes[1].zona = 'fantasma'))
     expect(c.mapa?.componentes[1]?.zona).toBeUndefined()
@@ -166,6 +236,13 @@ describe('lerMapa', () => {
     expect(textos(c, 'erro')).toEqual([])
   })
 
+  it('ícone da zona fora da lista: aviso, como no componente', () => {
+    const c = com((m) => (m.zonas[0].icone = 'nuvem'))
+    expect(c.mapa?.zonas[0]?.icone).toBe('nuvem')
+    expect(textos(c, 'aviso')).toEqual(['A zona "nuvem" usa o ícone "nuvem", que não está na lista; vai para a caixa'])
+    expect(textos(c, 'erro')).toEqual([])
+  })
+
   it('vivo: só serviço e porta válidos; vazio some', () => {
     const c = com((m) => {
       m.componentes[0].vivo = { servico: 'web', porta: 70000, extra: 1 }
@@ -176,6 +253,19 @@ describe('lerMapa', () => {
     expect(nav?.vivo).toEqual({ servico: 'web' })
     expect(api?.vivo).toBeUndefined()
     expect(banco?.vivo).toEqual({ servico: 'db', porta: 65535 })
+    expect(textos(c, 'aviso')).toEqual([
+      'O componente "navegador" tem a porta do vivo inválida (um número de 1 a 65535, sem aspas); ela foi ignorada',
+      'O componente "api" tem a porta do vivo inválida (um número de 1 a 65535, sem aspas); ela foi ignorada',
+    ])
+  })
+
+  it('a porta do vivo em texto, zero ou negativa: aviso', () => {
+    for (const porta of ['3333', 0, -80, null]) {
+      const c = com((m) => (m.componentes[1].vivo = { servico: 'api', porta }))
+      expect(c.mapa?.componentes[1]?.vivo).toEqual({ servico: 'api' })
+      expect(textos(c, 'aviso'), String(porta)).toHaveLength(1)
+    }
+    expect(com((m) => (m.componentes[1].vivo = { porta: 1 })).problemas).toEqual([])
   })
 
   it('pasta fora da pasta do app: aviso, e ela fica (a gaveta não a abre)', () => {
