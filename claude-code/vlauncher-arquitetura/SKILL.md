@@ -233,8 +233,10 @@ mostra o outro repositório num cartão:
   setas que chegavam nele passam a chegar na `entrada` do outro mapa.
 - `entrada`, no mapa: o componente onde chega quem vem de outro repositório (o proxy, a API). Sem
   ela, a seta chega na borda do outro mapa, com um aviso.
-- `segue`, num passo: o id de um fluxo do outro mapa. No mapa juntado, o passo dá lugar aos passos
-  daquele fluxo, e depois o fluxo continua. No mapa sozinho, a legenda diz que ele continua no outro.
+- `segue`, num passo: o id de um fluxo do outro mapa. Ele vai no passo que fica no cartão de
+  referência (o `em` é o componente com `repositorio`), como o "O pedido vai para a API" do exemplo
+  abaixo; em outro passo, o `segue` não faz nada. No mapa juntado, o passo dá lugar aos passos daquele
+  fluxo, e depois o fluxo continua. No mapa sozinho, a legenda diz que ele continua no outro.
 
 Os ids valem dentro de cada mapa: os dois podem ter um `api`. No `loja-front`:
 
@@ -260,6 +262,10 @@ Os ids valem dentro de cada mapa: os dois podem ter um `api`. No `loja-front`:
 
 Na `loja-api`, `"entrada": "nginx"` e o fluxo `criar-pedido` (Nginx, API, Postgres). No mapa juntado,
 o "Fechar a compra" anda pelo navegador, pelos três passos do `criar-pedido` e volta ao navegador.
+
+O `segue` e o `repositorio` só são conferidos no mapa juntado, com `vl arquitetura --validar <subgrupo>`
+(ver "Conferir e mostrar"). Num app sozinho, um `segue` para um fluxo que não existe e um `repositorio`
+que não casa com nenhum app passam sem aviso.
 
 ## Criar o mapa
 
@@ -308,7 +314,13 @@ o `vl` o abre na bandeja.
   ligação ou um passo que cita um componente que não existe.
 - Aviso (desenha assim mesmo, mas vale arrumar): dois cartões na mesma célula, zonas que se
   sobrepõem, um ícone fora da lista, uma zona que não existe, um passo sem caminho pelas ligações,
-  uma `entrada`, um `repositorio` ou um `segue` que não acham o que citam.
+  uma `entrada` que não existe. No subgrupo, também o mapa que não diz a `entrada` (quando outro
+  aponta para ele) e um `segue` que não acha o fluxo no outro mapa.
+
+Num sistema em vários repositórios, confira também pelo subgrupo: é só no mapa juntado que o `segue` e
+o `repositorio` são conferidos. Mesmo ali, um `repositorio` que não casa com nenhum app do subgrupo
+continua como cartão, sem aviso (pode ser um repositório de fora): confira que ele é o nome da pasta do
+outro repositório (ou o nome do app no vlauncher).
 
 Para mostrar o mapa, o `vl arquitetura` (com o nome do app ou do subgrupo, se não for o da pasta
 atual) traz o vlauncher com o canvas aberto. Aberto, o canvas redesenha sozinho quando o arquivo muda.
