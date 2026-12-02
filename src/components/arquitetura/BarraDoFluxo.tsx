@@ -2,6 +2,9 @@
 // "2 de 7 · o texto do passo", e os botões ◀, ⏸ ou ▶, ▶ e ✕. No fim, o do meio vira "Ver de novo". O mouse sobre a
 // barra segura o passo (o tempo dele não conta); ao sair, o fluxo segue, se não estava pausado. O texto do passo é
 // lido pelo leitor de tela quando muda. Ao sair do fluxo (o Esc, o ✕), o foco que estava na barra volta ao canvas.
+// A barra não muda de tamanho de um passo para o outro: a largura e a altura (duas linhas de texto) são fixas, o
+// contador tem a largura do maior número do fluxo e o botão do meio é sempre do mesmo tamanho (no fim, o ícone de
+// repetir). Assim os botões ficam parados sob o mouse enquanto o fluxo anda.
 
 import { ChevronLeft, ChevronRight, Pause, Play, RotateCcw, X } from 'lucide-react'
 import { useEffect, useLayoutEffect, useRef } from 'react'
@@ -36,20 +39,23 @@ export function BarraDoFluxo({ nome, estado, total, texto, despachar }: Props) {
   }, [])
 
   const meio = acaoDoMeio(estado, total)
+  const rotuloDoMeio = meio.tipo === 'pausar' ? 'Pausar' : meio.tipo === 'continuar' ? 'Continuar' : 'Ver de novo'
+  // "10 de 12": dois algarismos de cada lado, mais o " de " e o ponto.
+  const larguraDoContador = `${String(total).length * 2 + 5}ch`
   return (
     <section
       ref={barra}
       tabIndex={-1}
       aria-label={`Fluxo ${nome}`}
-      className="barra-do-fluxo vidro vidro-opaco entra-baixo absolute bottom-4 left-1/2 z-10 flex w-max max-w-[min(46rem,calc(100%-18rem))] -translate-x-1/2 items-center gap-4 rounded-2xl border border-linha bg-elevada py-2 pr-2 pl-5 outline-none"
+      className="barra-do-fluxo vidro vidro-opaco entra-baixo absolute bottom-4 left-1/2 z-10 flex h-[4.25rem] w-[min(46rem,calc(100%-18rem))] -translate-x-1/2 items-center gap-4 rounded-2xl border border-linha bg-elevada pr-2 pl-5 outline-none"
       onMouseEnter={() => despachar({ tipo: 'segurar' })}
       onMouseLeave={() => despachar({ tipo: 'soltar' })}
     >
-      <p className="line-clamp-2 min-w-0 flex-1 text-apoio" aria-live="polite" data-selecionavel>
-        <span className="text-texto-3 tabular-nums">
-          {Math.min(estado.passo, total - 1) + 1} de {total} ·{' '}
+      <p className="flex min-w-0 flex-1 items-baseline text-apoio" aria-live="polite" data-selecionavel>
+        <span className="shrink-0 text-texto-3 tabular-nums" style={{ width: larguraDoContador }}>
+          {Math.min(estado.passo, total - 1) + 1} de {total} ·
         </span>
-        {texto}
+        <span className="line-clamp-2 min-w-0">{texto}</span>
       </p>
       <div className="flex shrink-0 items-center gap-0.5">
         <button
@@ -61,20 +67,14 @@ export function BarraDoFluxo({ nome, estado, total, texto, despachar }: Props) {
         >
           <ChevronLeft className="size-4" />
         </button>
-        {meio.tipo === 'verDeNovo' ? (
-          <button className="botao-2 pequeno mx-1 [&>svg]:size-3.5" onClick={() => despachar(meio)} title="Ver de novo (espaço)">
-            <RotateCcw /> Ver de novo
-          </button>
-        ) : (
-          <button
-            className="icone-botao pequeno"
-            onClick={() => despachar(meio)}
-            aria-label={meio.tipo === 'pausar' ? 'Pausar' : 'Continuar'}
-            title={meio.tipo === 'pausar' ? 'Pausar (espaço)' : 'Continuar (espaço)'}
-          >
-            {meio.tipo === 'pausar' ? <Pause className="size-4" /> : <Play className="size-4" />}
-          </button>
-        )}
+        <button
+          className="icone-botao pequeno"
+          onClick={() => despachar(meio)}
+          aria-label={rotuloDoMeio}
+          title={`${rotuloDoMeio} (espaço)`}
+        >
+          {meio.tipo === 'pausar' ? <Pause className="size-4" /> : meio.tipo === 'continuar' ? <Play className="size-4" /> : <RotateCcw className="size-4" />}
+        </button>
         <button
           className="icone-botao pequeno"
           onClick={() => despachar({ tipo: 'proximo', total })}
