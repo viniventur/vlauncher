@@ -405,20 +405,33 @@ describe('desenhar o mapa juntado', () => {
 
   it('sem o front apontar para a API, a seta que sai da referência sai do quadro do front, sem aviso', () => {
     const soNavegador = mapaDaLoja({ componentes: [mapaDaLoja().componentes[0]!], ligacoes: [], fluxos: [] })
-    const d = desenhar([lojaFront(soNavegador), lojaApi(apiQueResponde())], { quadros: true })
-    // A API aponta para o front, então vem antes: o quadro do front fica à direita, e a seta vai para a esquerda.
-    expect(d.quadros.map((q) => q.appId)).toEqual(['api', 'front'])
-    expect(d.setas[2]).toEqual({ chave: 'seta:api:2', de: 'quadro:front', para: 'api:nginx', saida: 'left', entrada: 'right' })
+    const d = desenhar([lojaApi(apiQueResponde()), lojaFront(soNavegador)], { quadros: true })
+    // A seta sai do cartão da loja: é o front que chama a API, então ele vem antes, mesmo sem cartão dela.
+    expect(d.quadros.map((q) => q.appId)).toEqual(['front', 'api'])
+    expect(d.setas[2]).toEqual({ chave: 'seta:api:2', de: 'quadro:front', para: 'api:nginx', saida: 'right', entrada: 'left' })
     expect(d.problemas).toEqual([])
+  })
+
+  it('ordena pelo sentido das setas: com cartão um do outro, quem chama vem antes, mesmo vindo depois', () => {
+    // O front chega no cartão da API, e a API recebe a seta que sai do cartão do front: os dois dizem front → API.
+    const d = desenhar([lojaApi(apiQueResponde()), lojaFront()], { quadros: true })
+    expect(d.quadros.map((q) => q.appId)).toEqual(['front', 'api'])
+  })
+
+  it('a referência sem seta conta como chamada de quem tem o cartão', () => {
+    const soNavegador = mapaDaLoja({ componentes: [mapaDaLoja().componentes[0]!], ligacoes: [], fluxos: [] })
+    const d = desenhar([lojaFront(soNavegador), lojaApi(mapaQueVolta())], { quadros: true })
+    expect(d.quadros.map((q) => q.appId)).toEqual(['api', 'front'])
   })
 
   it('segue a entrada que é outra referência até o mapa seguinte; a seta que sai dela sai do quadro', () => {
     const d = desenhar([lojaInfra(), lojaApi(apiAtrasDaBorda()), lojaFront(mapaDaLoja({ fluxos: [] }))], { quadros: true })
-    expect(d.quadros.map((q) => q.appId)).toEqual(['front', 'api', 'infra'])
-    expect(d.cartoes.map((c) => c.chave)).toEqual(['front:navegador', 'api:api', 'infra:proxy'])
+    // A chamada do front à API chega na borda da infra, que passa à API: a ordem é a do caminho da requisição.
+    expect(d.quadros.map((q) => q.appId)).toEqual(['front', 'infra', 'api'])
+    expect(d.cartoes.map((c) => c.chave)).toEqual(['front:navegador', 'infra:proxy', 'api:api'])
     expect(d.setas).toEqual([
       { chave: 'seta:front:0', de: 'front:navegador', para: 'infra:proxy', rotulo: '/api', saida: 'right', entrada: 'left' },
-      { chave: 'seta:api:0', de: 'quadro:infra', para: 'api:api', saida: 'left', entrada: 'right' },
+      { chave: 'seta:api:0', de: 'quadro:infra', para: 'api:api', saida: 'right', entrada: 'left' },
     ])
     expect(d.problemas).toEqual([])
   })

@@ -217,7 +217,8 @@ Com `vivo`, o cartão ganha um ponto que acende quando aquilo está rodando na m
 ciano rodando, âmbar subindo, vermelho com falha, vazio parado.
 
 - `servico`: o nome do serviço no docker compose de desenvolvimento (o que sobe na máquina, não o de
-  produção). O vlauncher pergunta ao Docker pelos contêineres desse compose, na pasta do app.
+  produção). O vlauncher pergunta ao Docker pelos contêineres desse compose, na pasta do app ou numa
+  subpasta dela (vale o `docker compose -f infra/compose.yml`), fora as outras worktrees do app.
 - `porta`: a porta em que ele escuta no desenvolvimento. Acende quando o app, rodando pelo vlauncher
   naquela pasta, escuta nela.
 - O que não roda na máquina (o navegador, uma API de fora) fica sem `vivo`.
@@ -233,6 +234,9 @@ mostra o outro repositório num cartão:
   setas que chegavam nele passam a chegar na `entrada` do outro mapa.
 - `entrada`, no mapa: o componente onde chega quem vem de outro repositório (o proxy, a API). Sem
   ela, a seta chega na borda do outro mapa, com um aviso.
+- A ordem dos quadros no subgrupo segue as setas: quem chama fica à esquerda. A seta que chega no
+  cartão de referência diz que este app chama o outro; a que sai dele diz que o outro chama este. Por
+  isso a API pode ter o cartão do front, com a seta saindo dele para a `entrada`, sem mudar a ordem.
 - `segue`, num passo: o id de um fluxo do outro mapa. Ele vai no passo que fica no cartão de
   referência (o `em` é o componente com `repositorio`), como o "O pedido vai para a API" do exemplo
   abaixo; em outro passo, o `segue` não faz nada. No mapa juntado, o passo dá lugar aos passos daquele

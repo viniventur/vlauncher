@@ -1,6 +1,6 @@
 // O estado ao vivo dos componentes: as portas das execuções do app e os contêineres do docker compose.
 // Não importa execucoes.ts (puxaria a loja e o window): ativa é a que não encerrou, como estaAtiva.
-import { mesmaPasta } from '../texto'
+import { estaDentro, mesmaPasta } from '../texto'
 import type { Conteiner, Execucao, Uso } from '../tipos'
 import type { Vivo } from './formato'
 
@@ -8,9 +8,24 @@ export type Estado = 'rodando' | 'subindo' | 'falha' | 'parado'
 
 export interface FontesDoVivo {
   pasta: string
+  /**
+   * As pastas de outro lugar que podem estar dentro da do app: as outras worktrees dele e as pastas dos outros apps.
+   * Sem elas (antes de chegarem), só vale o contêiner da própria pasta.
+   */
+  alheias?: string[]
   portas: number[]
   /** `null` quando o Docker não respondeu. */
   conteineres: Conteiner[] | null
+}
+
+/**
+ * O contêiner é do app: o compose da pasta dele ou de uma subpasta (`docker compose -f infra/compose.yml` grava a
+ * pasta `infra`), menos o que está numa pasta alheia que fica dentro da do app.
+ */
+function ehDoApp(pastaDoConteiner: string, { pasta, alheias }: FontesDoVivo) {
+  if (mesmaPasta(pastaDoConteiner, pasta)) return true
+  if (alheias === undefined || !pastaDoConteiner || !estaDentro(pastaDoConteiner, pasta)) return false
+  return !alheias.some((a) => !mesmaPasta(a, pasta) && estaDentro(a, pasta) && estaDentro(pastaDoConteiner, a))
 }
 
 export function estadoDoConteiner(c: Conteiner): Estado {
@@ -36,7 +51,7 @@ export function estadoDoComponente(vivo: Vivo | undefined, fontes: FontesDoVivo)
   if (vivo.servico !== undefined) {
     if (fontes.conteineres === null) return null
     const estados = fontes.conteineres
-      .filter((x) => x.servico === vivo.servico && mesmaPasta(x.pasta, fontes.pasta))
+      .filter((x) => x.servico === vivo.servico && ehDoApp(x.pasta, fontes))
       .map(estadoDoConteiner)
     return DO_MELHOR_AO_PIOR.find((e) => estados.includes(e)) ?? 'parado'
   }

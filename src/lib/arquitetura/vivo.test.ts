@@ -77,6 +77,33 @@ describe('estadoDoComponente', () => {
     const f = fontes({ conteineres: [{ ...conteiner('running'), pasta: 'C:/outra' }] })
     expect(estadoDoComponente({ servico: 'api' }, f)).toBe('parado')
   })
+  describe('o compose numa subpasta (docker compose -f infra/compose.yml)', () => {
+    const daSubpasta = (pasta: string) => ({ ...conteiner('running'), pasta })
+
+    it('conta, depois que as pastas alheias chegaram', () => {
+      const f = fontes({ alheias: [], conteineres: [daSubpasta('C:/Projetos/loja/infra')] })
+      expect(estadoDoComponente({ servico: 'api' }, f)).toBe('rodando')
+    })
+    it('antes delas, só vale a pasta do app', () => {
+      const f = fontes({ conteineres: [daSubpasta('C:/Projetos/loja/infra')] })
+      expect(estadoDoComponente({ servico: 'api' }, f)).toBe('parado')
+    })
+    it('não conta o de uma pasta alheia dentro da do app (outra worktree, outro app)', () => {
+      const worktree = 'C:/Projetos/loja/.claude/worktrees/nova'
+      const f = fontes({ alheias: [worktree], conteineres: [daSubpasta(`${worktree}/infra`)] })
+      expect(estadoDoComponente({ servico: 'api' }, f)).toBe('parado')
+      const naPropria = fontes({ alheias: [worktree], conteineres: [daSubpasta(worktree)] })
+      expect(estadoDoComponente({ servico: 'api' }, naPropria)).toBe('parado')
+    })
+    it('a alheia que é a própria pasta, ou que a contém, não tira nada', () => {
+      const f = fontes({ alheias: ['C:/Projetos/loja', 'C:/Projetos'], conteineres: [daSubpasta('C:/Projetos/loja/infra')] })
+      expect(estadoDoComponente({ servico: 'api' }, f)).toBe('rodando')
+    })
+    it('a pasta vizinha de nome parecido não é subpasta', () => {
+      const f = fontes({ alheias: [], conteineres: [daSubpasta('C:/Projetos/loja-admin')] })
+      expect(estadoDoComponente({ servico: 'api' }, f)).toBe('parado')
+    })
+  })
   it('Docker sem resposta dá null, mesmo com a porta fora', () => {
     expect(estadoDoComponente({ servico: 'api' }, fontes({ conteineres: null }))).toBeNull()
     expect(

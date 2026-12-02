@@ -215,18 +215,13 @@ export function desenhar(entradas: EntradaDoDesenho[], opcoes: OpcoesDoDesenho):
   }
 
   const pecas = new Map<string, Peca>()
-  const aponta: Apontadas<EntradaDoDesenho> = new Map()
   for (const entrada of entradas) {
-    const alvos = new Set<EntradaDoDesenho>()
     for (const componente of entrada.mapa?.componentes ?? []) {
       const alvo = componente.repositorio === undefined ? null : alvoDe(entrada, componente.repositorio)
-      if (alvo) alvos.add(alvo)
       pecas.set(chaveDe(entrada.appId, componente.id), { componente, alvo })
     }
-    aponta.set(entrada, alvos)
   }
   const peca = (entrada: EntradaDoDesenho, id: string) => pecas.get(chaveDe(entrada.appId, id))!
-  const ordem = juntar ? ordenar(entradas, aponta) : entradas
 
   // A referência resolvida some: quem apontava para ela chega na entrada do outro mapa (que pode ser outra
   // referência, e aí segue adiante) ou, sem entrada ou sem mapa, no quadro do outro app.
@@ -241,6 +236,27 @@ export function desenhar(entradas: EntradaDoDesenho[], opcoes: OpcoesDoDesenho):
     vistas.add(chave)
     return destino(alvo, alvo.mapa.entrada, vistas)
   }
+
+  // A ordem dos quadros segue o sentido das setas: quem chama vem antes (à esquerda). A seta que chega no cartão da
+  // referência é este app chamando o outro, e também o app onde a chamada chega (a borda de um terceiro, que é a
+  // entrada do outro); a que só sai dele é o outro chamando este (o back com o cartão do front). Sem seta, o cartão
+  // conta como chamada de quem o tem.
+  const aponta: Apontadas<EntradaDoDesenho> = new Map(entradas.map((e) => [e, new Set<EntradaDoDesenho>()]))
+  for (const entrada of entradas) {
+    const ligacoes = entrada.mapa?.ligacoes ?? []
+    for (const componente of entrada.mapa?.componentes ?? []) {
+      const { alvo } = peca(entrada, componente.id)
+      if (!alvo) continue
+      if (!ligacoes.some((l) => l.para === componente.id) && ligacoes.some((l) => l.de === componente.id)) {
+        aponta.get(alvo)!.add(entrada)
+        continue
+      }
+      aponta.get(entrada)!.add(alvo)
+      const chegada = destino(entrada, componente.id).app
+      if (chegada !== entrada) aponta.get(entrada)!.add(chegada)
+    }
+  }
+  const ordem = juntar ? ordenar(entradas, aponta) : entradas
 
   // Os quadros lado a lado e o conteúdo de cada um, deslocado para dentro dele. Sem quadros, as posições da grade.
   const centros = new Map<string, { x: number; y: number }>()
