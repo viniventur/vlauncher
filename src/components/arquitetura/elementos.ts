@@ -4,19 +4,24 @@
 import type { Edge, Node } from '@xyflow/react'
 import type { CartaoDesenhado, Desenho, QuadroDesenhado, SetaDesenhada, ZonaDesenhada } from '../../lib/arquitetura/desenho'
 import { CARTAO } from '../../lib/arquitetura/grade'
+import { afastarRotulos, rotulosDoDesenho } from './rotulos'
 
 export type NoDoCartao = Node<{ cartao: CartaoDesenhado }, 'cartao'>
 export type NoDaZona = Node<{ zona: ZonaDesenhada }, 'zona'>
 export type NoDoQuadro = Node<{ quadro: QuadroDesenhado }, 'quadro'>
 export type NoDoMapa = NoDoCartao | NoDaZona | NoDoQuadro
-/** Uma seta do desenho ou, no modo fluxo, a provisória de um passo sem caminho pelas setas. */
-export type ArestaDoMapa = Edge<{ seta: SetaDesenhada; provisoria?: boolean }, 'seta'>
+/**
+ * Uma seta do desenho ou, no modo fluxo, a provisória de um passo sem caminho pelas setas. O afastamento é o quanto
+ * o rótulo anda ao longo dela para não encostar no de outra (o rotulos.ts).
+ */
+export type ArestaDoMapa = Edge<{ seta: SetaDesenhada; provisoria?: boolean; afastamento?: { x: number; y: number } }, 'seta'>
 
 /**
  * A camada de cada coisa: o quadro embaixo, depois a zona e o cartão em cima. A seta fica na camada da zona e,
- * como as arestas vêm antes dos nós, por baixo dela: passa sobre o quadro e sob a pílula da zona e os cartões.
+ * como as arestas vêm antes dos nós, por baixo dela: passa sobre o quadro e sob a pílula da zona e os cartões. O
+ * rótulo da seta fica por cima de tudo (a bolinha do fluxo, que anda por ele, ainda mais acima).
  */
-export const CAMADA = { quadro: 0, zona: 1, seta: 1, cartao: 2 } as const
+export const CAMADA = { quadro: 0, zona: 1, seta: 1, cartao: 2, rotulo: 3 } as const
 
 const PARADO = { draggable: false, selectable: false, connectable: false, focusable: false, deletable: false } as const
 
@@ -61,12 +66,13 @@ export function elementosDoDesenho(desenho: Desenho): { nos: NoDoMapa[]; arestas
       domAttributes: { 'aria-roledescription': 'componente' },
     }),
   )
-  const arestas = desenho.setas.map((seta) => arestaDaSeta(seta))
+  const afastamentos = afastarRotulos(rotulosDoDesenho(desenho))
+  const arestas = desenho.setas.map((seta) => arestaDaSeta(seta, false, afastamentos.get(seta.chave)))
   return { nos: [...quadros, ...zonas, ...cartoes], arestas }
 }
 
-/** A aresta de uma seta, saindo e chegando pelas alças dos lados que o desenho deu. */
-export function arestaDaSeta(seta: SetaDesenhada, provisoria = false): ArestaDoMapa {
+/** A aresta de uma seta, saindo e chegando pelas alças dos lados que o desenho deu, com o afastamento do rótulo. */
+export function arestaDaSeta(seta: SetaDesenhada, provisoria = false, afastamento?: { x: number; y: number }): ArestaDoMapa {
   return {
     id: seta.chave,
     type: 'seta',
@@ -75,7 +81,7 @@ export function arestaDaSeta(seta: SetaDesenhada, provisoria = false): ArestaDoM
     sourceHandle: `s-${seta.saida}`,
     targetHandle: `t-${seta.entrada}`,
     zIndex: CAMADA.seta,
-    data: provisoria ? { seta, provisoria } : { seta },
+    data: { seta, ...(provisoria && { provisoria }), ...(afastamento && { afastamento }) },
     selectable: false,
     focusable: false,
     deletable: false,

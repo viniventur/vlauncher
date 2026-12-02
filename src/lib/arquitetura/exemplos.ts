@@ -171,6 +171,10 @@ export const MAPA_DA_API: Mapa = {
     { de: 'api', para: 'gateway', rotulo: 'cobra' },
     { de: 'api', para: 'fila', rotulo: 'estornos', tracejada: true },
     { de: 'fila', para: 'gateway', rotulo: 'estorna' },
+    // Os dois rótulos mais longos: o da fila sobe pelo vão por onde a seta dos estornos desce, e o do webhook fica
+    // na mesma linha da cobrança. O canvas os quebra em duas linhas, por cima das setas, e afasta o que se encosta.
+    { de: 'fila', para: 'redis', rotulo: 'status do estorno' },
+    { de: 'gateway', para: 'api', rotulo: 'avisa por webhook' },
   ],
   fluxos: [
     {

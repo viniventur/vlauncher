@@ -48,6 +48,15 @@ describe('os nós e as arestas do canvas', () => {
     expect(arestas.find((a) => a.target === 'a2:fila')?.data?.seta.tracejada).toBe(true)
   })
 
+  it('a aresta leva o afastamento do rótulo que encostaria no de outra seta', () => {
+    const { arestas } = elementosDoDesenho(desenhar([api], { quadros: false }))
+    // O webhook, na mesma linha da cobrança, anda por ela; os outros rótulos ficam onde a Seta os põe.
+    expect(arestas.filter((a) => a.data?.afastamento).map((a) => a.data?.seta.rotulo)).toEqual(['avisa por webhook'])
+    const { x, y } = arestas.find((a) => a.data?.afastamento)!.data!.afastamento!
+    expect(y).toBe(0)
+    expect(x).not.toBe(0)
+  })
+
   it('no mapa juntado, a seta que atravessa vai de um quadro ao outro, sem o cartão da referência', () => {
     const { nos, arestas } = elementosDoDesenho(desenhar([loja, api], { quadros: true }))
     expect(nos.some((n) => n.id === 'a1:pagamentos')).toBe(false)

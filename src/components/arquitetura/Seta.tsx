@@ -1,14 +1,17 @@
 // Uma ligação do mapa: o caminho ortogonal de cantos redondos, a ponta (os marcadores do Grafo), os pontinhos que
-// andam no sentido dela (na tracejada, anda o próprio traço) e o rótulo numa pílula no meio. Acesa (o ao vivo), o
-// traço e os pontinhos vão para o destaque; com o realce de um cartão, as setas dele ficam mais fortes e as outras
-// esmaecem. No modo fluxo, as setas do passo atual vão para o destaque e as outras esmaecem; a provisória (o passo
-// sem caminho pelas setas) tem o tracejado dela. O caminho fica registrado em caminhosDasSetas, para a bolinha.
+// andam no sentido dela (na tracejada, anda o próprio traço) e o rótulo numa pílula no meio, por cima das setas e dos
+// cartões: até duas linhas na largura do vão entre as colunas, com o texto inteiro no title. O rótulo que encostaria
+// no de outra seta anda ao longo desta (o afastamento, do rotulos.ts). Acesa (o ao vivo), o traço e os pontinhos vão
+// para o destaque; com o realce de um cartão, as setas dele ficam mais fortes e as outras esmaecem. No modo fluxo, as
+// setas do passo atual vão para o destaque e as outras esmaecem; a provisória (o passo sem caminho pelas setas) tem o
+// tracejado dela. O caminho fica registrado em caminhosDasSetas, para a bolinha.
 
 import { EdgeLabelRenderer, getSmoothStepPath, type EdgeProps } from '@xyflow/react'
 import { useLayoutEffect } from 'react'
 import { caminhosDasSetas } from './caminhos'
 import { useCanvas } from './contexto'
-import type { ArestaDoMapa } from './elementos'
+import { CAMADA, type ArestaDoMapa } from './elementos'
+import { ACIMA_DO_TRACO, LARGURA_DO_ROTULO, RAIO_DA_SETA } from './rotulos'
 
 /** Os ids dos marcadores da ponta, definidos uma vez no Grafo: o de sempre, o da seta realçada e o da acesa. */
 export const PONTA = 'arquitetura-ponta'
@@ -23,7 +26,7 @@ export function Seta({ id, sourceX, sourceY, targetX, targetY, sourcePosition, t
     targetX,
     targetY,
     targetPosition,
-    borderRadius: 12,
+    borderRadius: RAIO_DA_SETA,
     offset: 24,
   })
 
@@ -48,6 +51,8 @@ export function Seta({ id, sourceX, sourceY, targetX, targetY, sourcePosition, t
   // Na seta reta e deitada, o rótulo vai logo acima do traço: entre dois cartões vizinhos, no meio dele, cobriria
   // a ponta. Na que dobra, ele fica no trecho de pé, sobre o traço.
   const deitada = Math.abs(sourceY - targetY) < 1
+  const x = rotuloX + (data?.afastamento?.x ?? 0)
+  const y = rotuloY + (data?.afastamento?.y ?? 0)
   return (
     <>
       <g className={`seta-arquitetura ${realce} ${acesa ? 'acesa' : ''}`}>
@@ -57,8 +62,13 @@ export function Seta({ id, sourceX, sourceY, targetX, targetY, sourcePosition, t
       {rotulo && (
         <EdgeLabelRenderer>
           <span
-            className={`rotulo-da-seta absolute top-0 left-0 rounded-full border border-linha bg-elevada px-2 text-legenda whitespace-nowrap text-texto-2 ${realce}`}
-            style={{ transform: `translate(${rotuloX}px, ${rotuloY}px) translate(-50%, ${deitada ? 'calc(-100% - 5px)' : '-50%'})` }}
+            className={`rotulo-da-seta absolute top-0 left-0 line-clamp-2 border border-linha bg-elevada text-texto-2 ${realce}`}
+            style={{
+              maxWidth: LARGURA_DO_ROTULO,
+              zIndex: CAMADA.rotulo,
+              transform: `translate(${x}px, ${y}px) translate(-50%, ${deitada ? `calc(-100% - ${ACIMA_DO_TRACO}px)` : '-50%'})`,
+            }}
+            title={rotulo}
           >
             {rotulo}
           </span>

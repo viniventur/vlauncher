@@ -1,6 +1,8 @@
 // O formato do docs/arquitetura.json, que o Claude Code escreve e o vlauncher só lê.
 export const VERSAO_DO_MAPA = 1
 export const ARQUIVO_DO_MAPA = 'docs/arquitetura.json'
+/** O rótulo mais longo que cabe na pílula da seta, em duas linhas no vão entre as colunas; o maior ganha o aviso. */
+export const MAXIMO_DO_ROTULO = 24
 
 export interface Zona {
   id: string

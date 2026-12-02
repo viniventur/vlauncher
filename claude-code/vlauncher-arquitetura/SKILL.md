@@ -178,7 +178,7 @@ Uma ligação:
 | Campo | O que é |
 | --- | --- |
 | `de`, `para` | A seta sai de quem chama e aponta para quem é chamado. Obrigatórios. |
-| `rotulo` | Curto, numa pílula no meio da seta. |
+| `rotulo` | Curto, numa pílula no meio da seta: até uns 14 caracteres, ou duas ou três palavras ("cache", "/api", "SQL", "webhook", "a cada 1 h"), e no máximo 24, o que cabe em duas linhas no vão entre as colunas. O detalhe vai na `descricao` do cartão. |
 | `tracejada` | `true` para o que não é uma chamada direta: um job agendado, uma fila, uma replicação. |
 
 Um fluxo: `id`, `nome` (o do menu) e `passos`. Cada passo tem `em` (o componente aonde a requisição
@@ -318,7 +318,8 @@ o `vl` o abre na bandeja.
   só com a `linha`, dois cartões na mesma célula, zonas que se sobrepõem, um ícone fora da lista (no
   componente ou na zona), uma zona que não existe, a `porta` do `vivo` que não é um número de 1 a
   65535 (`"3333"`, em texto, não vale), uma pasta fora da pasta do app (que não abre no VS Code), um
-  passo sem caminho pelas ligações, uma `entrada` que não existe. No subgrupo, também o mapa que não
+  `rotulo` com mais de 24 caracteres (a pílula corta o resto), um passo sem caminho pelas ligações, uma
+  `entrada` que não existe. No subgrupo, também o mapa que não
   diz a `entrada` (quando outro aponta para ele) e um `segue` que não acha o fluxo no outro mapa.
 
 Num sistema em vários repositórios, confira também pelo subgrupo: é só no mapa juntado que o `segue` e

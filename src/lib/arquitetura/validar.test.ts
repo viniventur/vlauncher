@@ -130,6 +130,19 @@ describe('conferirApp', () => {
     })
   })
 
+  it('o rótulo longo aparece nos avisos, e continua ok', () => {
+    const comRotulo = mapaDaApi({ ligacoes: [{ de: 'nginx', para: 'api', rotulo: 'sobe o slot ocioso de hora em hora' }, { de: 'api', para: 'banco' }] })
+    expect(conferirApp(daApi(comRotulo))).toMatchObject({
+      ok: true,
+      texto: [
+        'ok: 3 componentes, 2 ligações, 2 fluxos.',
+        '',
+        'Avisos:',
+        '  - O rótulo "sobe o slot ocioso de hora em hora" da ligação de "nginx" para "api" é longo: até 24 caracteres cabem no vão entre as colunas',
+      ].join('\n'),
+    })
+  })
+
   it('com erro, ok: false: o erro diz quantos, e o texto lista os erros e depois os avisos', () => {
     const quebrado = mapaDaApi({
       componentes: [

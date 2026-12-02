@@ -120,10 +120,18 @@
   }
 }
 
-/* O rótulo fica por cima da seta (e da borda da zona que ela atravessa). */
+/* O rótulo: uma pílula de até duas linhas, centralizadas, na largura do vão entre as colunas (o maxWidth da Seta);
+   o que passa de duas termina nas reticências, e o texto inteiro fica no title (por isso ela recebe o mouse). Fica
+   por cima das setas, das zonas e dos cartões (a camada vem do elementos.ts), com o fundo opaco: nada passa por cima
+   dela. As medidas são as que o rotulos.ts usa para estimar o tamanho; a palavra sozinha que passa um pouco da
+   linha não quebra, e usa o enchimento. */
 .rotulo-da-seta {
-  z-index: 1;
-  line-height: 1.35rem;
+  padding: 3px 6px;
+  border-radius: 11px;
+  font-size: 0.75rem;
+  line-height: 0.875rem;
+  text-align: center;
+  pointer-events: auto;
 }
 
 /* O realce do cartão sob o mouse (ou do escolhido): as setas dele mais fortes, as outras (e os rótulos delas)

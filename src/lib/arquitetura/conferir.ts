@@ -1,5 +1,5 @@
 import type { Componente, Fluxo, Ligacao, Mapa, Passo, Problema, Vivo, Zona } from './formato'
-import { VERSAO_DO_MAPA, dentroDaPasta } from './formato'
+import { MAXIMO_DO_ROTULO, VERSAO_DO_MAPA, dentroDaPasta } from './formato'
 import { ICONES } from './icones'
 
 export interface Conferido {
@@ -188,6 +188,10 @@ export function lerMapa(fonte: string): Conferido {
     }
     const lig: Ligacao = { de, para }
     textoOpcional(l, lig, ['rotulo'])
+    // O rótulo longo fica, mas a pílula corta o que passa de duas linhas.
+    if (lig.rotulo !== undefined && [...lig.rotulo].length > MAXIMO_DO_ROTULO) {
+      aviso(`O rótulo "${lig.rotulo}" da ligação de "${de}" para "${para}" é longo: até ${MAXIMO_DO_ROTULO} caracteres cabem no vão entre as colunas`)
+    }
     if (l.tracejada === true) lig.tracejada = true
     ligacoes.push(lig)
   }

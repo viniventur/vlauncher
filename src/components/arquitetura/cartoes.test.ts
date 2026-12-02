@@ -95,13 +95,15 @@ describe('o estado ao vivo dos cartões', () => {
 describe('as setas acesas', () => {
   it('acende com uma ponta rodando e nenhuma parada; a subindo não apaga, nem acende sozinha', () => {
     const acesas = setasAcesas(soAApi(), estadosDosCartoes(soAApi(), fontesDaApi()))
-    // nginx → api, api → redis, api → postgres, api → gateway, api → fila; a fila → gateway fica apagada.
-    expect([...acesas].sort()).toEqual(['seta:a2:0', 'seta:a2:1', 'seta:a2:2', 'seta:a2:3', 'seta:a2:4'])
+    // nginx → api, api → redis, api → postgres, api → gateway, api → fila, fila → redis e gateway → api; a fila →
+    // gateway fica apagada.
+    expect([...acesas].sort()).toEqual(['seta:a2:0', 'seta:a2:1', 'seta:a2:2', 'seta:a2:3', 'seta:a2:4', 'seta:a2:6', 'seta:a2:7'])
   })
 
   it('a API parada apaga as setas dela', () => {
     const acesas = setasAcesas(soAApi(), estadosDosCartoes(soAApi(), fontesDaApi({ portas: [] })))
-    expect([...acesas]).toEqual([])
+    // Fica só a da fila para o Redis, que não passa pela API.
+    expect([...acesas]).toEqual(['seta:a2:6'])
   })
 
   it('a ponta num quadro conta como sem estado', () => {
@@ -114,8 +116,8 @@ describe('as setas acesas', () => {
 
 describe('as setas realçadas de um cartão', () => {
   it('as que saem dele e as que chegam nele', () => {
-    expect([...setasDoCartao(soAApi(), 'a2:api')].sort()).toEqual(['seta:a2:0', 'seta:a2:1', 'seta:a2:2', 'seta:a2:3', 'seta:a2:4'])
-    expect([...setasDoCartao(soAApi(), 'a2:gateway')].sort()).toEqual(['seta:a2:3', 'seta:a2:5'])
+    expect([...setasDoCartao(soAApi(), 'a2:api')].sort()).toEqual(['seta:a2:0', 'seta:a2:1', 'seta:a2:2', 'seta:a2:3', 'seta:a2:4', 'seta:a2:7'])
+    expect([...setasDoCartao(soAApi(), 'a2:gateway')].sort()).toEqual(['seta:a2:3', 'seta:a2:5', 'seta:a2:7'])
     expect(setasDoCartao(soAApi(), 'a2:sumiu').size).toBe(0)
   })
 })
@@ -124,7 +126,10 @@ describe('quem chama e quem é chamado', () => {
   it('pelas setas, na ordem delas, com o ícone', () => {
     const { chama, chamadoPor } = vizinhos(soAApi(), 'a2:api')
     expect(chama.map((v) => v.nome)).toEqual(['Redis', 'PostgreSQL', 'Gateway de pagamento', 'Fila de estornos'])
-    expect(chamadoPor).toEqual([{ chave: 'a2:nginx', nome: 'Nginx', icone: 'shield', cartao: true }])
+    expect(chamadoPor).toEqual([
+      { chave: 'a2:nginx', nome: 'Nginx', icone: 'shield', cartao: true },
+      { chave: 'a2:gateway', nome: 'Gateway de pagamento', icone: 'credit-card', cartao: true },
+    ])
     expect(vizinhos(soAApi(), 'a2:gateway').chamadoPor.map((v) => v.nome)).toEqual(['API', 'Fila de estornos'])
   })
 

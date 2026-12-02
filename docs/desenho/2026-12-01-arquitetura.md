@@ -169,7 +169,7 @@ Uma ligação:
 | Campo | O que é |
 | --- | --- |
 | `de`, `para` | A seta sai de quem chama e aponta para quem é chamado. Obrigatórios. |
-| `rotulo` | Curto, numa pílula no meio da seta. |
+| `rotulo` | Curto, numa pílula no meio da seta: até uns 14 caracteres, e no máximo 24 (duas linhas no vão entre as colunas). O detalhe vai na `descricao` do cartão. |
 | `tracejada` | O que não é uma chamada direta: um job agendado, uma fila, uma replicação. |
 
 Um fluxo: `id`, `nome` (o do menu) e `passos`. Cada passo tem `em` (o componente aonde a requisição chega),
@@ -211,6 +211,7 @@ Avisos (desenha mesmo assim):
 - um ícone desconhecido (no componente ou na zona), uma zona que não existe;
 - a `porta` do `vivo` que não é um número inteiro de 1 a 65535 (`"3333"`, em texto, também), ignorada;
 - uma pasta fora da pasta do app (com a unidade, a barra no começo ou o `..`), que a gaveta não abre;
+- um `rotulo` com mais de 24 caracteres, que não cabe na pílula (ela corta o resto, com as reticências);
 - um passo sem caminho pelas ligações (vira uma linha tracejada provisória);
 - uma `entrada` que não existe e, no mapa juntado do subgrupo, um `segue` que não acha o fluxo no outro mapa.
 
@@ -261,6 +262,11 @@ avisos (o mapa velho, os problemas do arquivo, o Docker fora do ar) entram numa 
 - As setas são ortogonais, com os cantos arredondados, e o rótulo vai numa pílula no meio. O lado de saída
   depende da posição: o alvo à direita, a seta sai pela direita e entra pela esquerda; na mesma coluna,
   desce (ou sobe).
+- A pílula do rótulo fica por cima das setas, das zonas e dos cartões, com o fundo opaco, e tem até 88 px
+  (o vão menos uma folga): o rótulo longo vai para a segunda linha e, passando dela, termina nas reticências,
+  com o texto inteiro na dica do mouse. Quando duas pílulas se encostam, a segunda anda ao longo da própria
+  seta (no trecho de pé, para cima ou para baixo; na seta deitada, pelo vão) até ficar livre; sem lugar na
+  seta, fica onde está.
 - Arrastar o fundo move, a roda do mouse dá zoom no ponteiro e o duplo clique enquadra o mapa; os botões
   +, − e enquadrar ficam no canto. Ao abrir, o mapa vem inteiro na tela. Os cartões ficam no lugar: a
   disposição é do arquivo.

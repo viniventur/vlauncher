@@ -303,6 +303,20 @@ describe('lerMapa', () => {
     expect(textos(c, 'aviso')).toHaveLength(1)
   })
 
+  it('rótulo com mais de 24 caracteres: aviso, e ele fica inteiro', () => {
+    const longo = 'grava a tábua de marés do ano'
+    const c = com((m) => {
+      m.ligacoes[0].rotulo = longo
+      // 24 letras, com o acento contando uma: ainda cabe.
+      m.ligacoes[1].rotulo = 'só a réplica, só leitura'
+    })
+    expect(c.mapa?.ligacoes[0]?.rotulo).toBe(longo)
+    expect(textos(c, 'aviso')).toEqual([
+      'O rótulo "grava a tábua de marés do ano" da ligação de "navegador" para "api" é longo: até 24 caracteres cabem no vão entre as colunas',
+    ])
+    expect(textos(c, 'erro')).toEqual([])
+  })
+
   it('fluxos: sem id ou nome, repetido e sem passo que valha', () => {
     const c = com((m) => {
       m.fluxos.push(
